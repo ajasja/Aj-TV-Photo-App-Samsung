@@ -12,6 +12,7 @@
         return [
             { id: 'start', label: Show.running() ? 'Continue slideshow' : 'Start slideshow', run: start },
             { id: 'source', label: 'Photo source', run: function () { Menu.open(sourcePage); } },
+            { id: 'what', label: 'What to show', run: function () { Menu.open(whatPage); } },
             { id: 'order', label: 'Order', run: function () { Menu.open(orderPage); } },
             { id: 'display', label: 'Display', run: function () { Menu.open(displayPage); } },
             { id: 'updates', label: 'New photos', run: function () { Menu.open(updatesPage); } },
@@ -35,6 +36,54 @@
             { id: 'hint', info: 'Use an account that can only read the photos.' }
         ];
     } };
+    var whatPage = { title: 'What to show', rows: function () {
+        var lib = Library.state(), today = Filter.today(), n = Filter.count(lib.photos), all = lib.photos.length, left = lib.toRead - lib.read;
+        var r = Filter.select(lib.photos, s, today, true), active = Filter.active(s);
+        function limit(key, label, word, edge) {
+            var text = s[key] ? Filter.monthName(s[key]) : 'No limit' + (edge ? ' (' + word + ': ' + Filter.monthName(edge) + ')' : '');
+            return { id: key, label: label, value: text, dim: !s[key], right: true, run: function () { Menu.open(yearPage(key, label)); if (s[key]) Menu.draw('y' + s[key].slice(0, 4)); } };
+        }
+        return [
+            { id: 'when', label: 'Photos', key: 'when', values: [['all', 'All days'], ['day', 'On this day'], ['near', 'Near this day'], ['month', 'On this month']], change: Menu.draw },
+            limit('from', 'From', 'oldest', n.first),
+            limit('to', 'To', 'newest', n.last),
+            (s.from || s.to) && { id: 'clear', label: 'Clear dates', run: function () { s.from = s.to = ''; Settings.save(); Menu.draw('from'); } },
+            active && r.undated - left > 0 && { id: 'undated', foot: true, info: photosText(r.undated - left) + ' without a certain date left out.' },
+            left > 0 && { id: 'reading', foot: true, info: 'Reading dates from the photos: ' + lib.read + ' of ' + lib.toRead },
+            r.wide && { id: 'wide', foot: true, info: Filter.note(r.wide, today, s.when) },
+            { id: 'sum', foot: true, sum: true, info: active ? Filter.describe(s, today) + (all ? ': ' + r.photos.length + ' of ' + photosText(all) : '') : all ? 'All ' + photosText(all) : 'All photos' }
+        ];
+    }, done: function () { Menu.say(Show.choiceChanged()); } };
+    function photosText(n) { return n === 1 ? '1 photo' : (n || 0) + ' photos'; }
+    /* Picking a month for one end of the range: first the year, then the month. */
+    function yearPage(key, label) {
+        return { title: label, rows: function () {
+            var n = Filter.count(Library.state().photos), years = Object.keys(n).filter(function (k) { return /^\d{4}$/.test(k); }).sort();
+            return [{ id: 'none', label: 'No limit', run: function () { s[key] = ''; Settings.save(); Menu.back(); } },
+                !years.length && { id: 'unknown', info: 'No dates are known yet. Start the slideshow first.' }
+            ].concat(years.map(function (y) {
+                return { id: 'y' + y, label: y, value: photosText(n[y]), right: true, run: function () {
+                    Menu.open(monthPage(key, label, y));
+                    Menu.draw('m' + (s[key].slice(0, 4) === y ? s[key] : y + (key === 'from' ? '-01' : '-12')));
+                } };
+            }));
+        } };
+    }
+    function monthPage(key, label, year) {
+        return { title: label + ' ' + year, rows: function () {
+            var n = Filter.count(Library.state().photos);
+            return Dates.MONTHS.map(function (name, i) {
+                var m = year + (i < 9 ? '-0' : '-') + (i + 1);
+                return { id: 'm' + m, label: name, value: photosText(n[m]), dim: !n[m], run: function () {
+                    var other = key === 'from' ? 'to' : 'from', moved = s[other] && (key === 'from' ? s.to < m : s.from > m);
+                    s[key] = m;
+                    if (moved) s[other] = m;
+                    Settings.save(); Menu.back(); Menu.back();
+                    if (moved) Menu.say((other === 'to' ? 'To' : 'From') + ' was moved to ' + Filter.monthName(m) + ' as well.');
+                } };
+            });
+        } };
+    }
     var orderPage = { title: 'Order', rows: function () {
         var lib = Library.state(), left = lib.toRead - lib.read, changed = Show.orderChanged;
         return [
@@ -152,6 +201,7 @@
             c.info.width + ' x ' + c.info.height + ', ' + (c.info.bytes / 1048576).toFixed(1) + ' MB, orientation ' + c.info.orientation + (c.turn ? ', turned by hand ' + c.turn * 90 + '°' : ''),
             'Download ' + ms(c.times.download) + ' (' + (c.info.bytes / 1048.576 / c.times.download).toFixed(1) + ' MB/s), decode and scale ' + ms(c.times.decode) + ', background ' + ms(c.times.background), '');
         out.push('App ' + Platform.VERSION + '   TV ' + (Platform.tvModel() || '-') + '   Tizen ' + (Platform.tizenVersion() || '-') + '   Chromium ' + Platform.browserVersion() + '   Node ' + service.node,
+            'Showing ' + i.choice,
             'Page ' + innerWidth + ' x ' + innerHeight + ', browser rotates photos itself: ' + service.rotates,
             'Service started in ' + service.start + ' ms (' + Platform.notes.join('; ') + ')',
             'SMB ' + (service.smb || '-'),
@@ -216,6 +266,6 @@
     setInterval(function () {
         drawReport();
         var a = document.activeElement;
-        if (Menu.page() === orderPage && !(a && a.tagName === 'INPUT')) Menu.draw();     // the number of dates read
+        if ((Menu.page() === orderPage || Menu.page() === whatPage) && !(a && a.tagName === 'INPUT')) Menu.draw();     // the number of dates read
     }, 2000);
 })();

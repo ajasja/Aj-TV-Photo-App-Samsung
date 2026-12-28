@@ -1,10 +1,12 @@
 /* Menus for the remote: up and down move, OK selects, left and right change a value, Back goes one level up.
  *
- * A page is { title, rows(), left }; left() is what the left button does there, if anything special. A row is one of
+ * A page is { title, rows(), left, done }; left() is what the left button does there, if anything special,
+ * and done() is called when Back leaves the page. A row is one of
  *   { id, label, run, right }              something to do; right: the right button does it too
  *   { id, label, key, values, change }     a setting with a list of [value, text]
  *   { id, label, key, type, hint }         a text field
- *   { id, label, info }                    text only */
+ *   { id, label, run, value, dim }         something to do that shows a value; dim: the value is not set
+ *   { id, info, foot, sum }                text only; foot: at the very bottom of the menu; sum: the result, more visible */
 var Menu = (function () {
     'use strict';
     var s = Settings.values, box = document.getElementById('menu'), stack = [], rows = [], list = null, drawn = null, onClose = null;
@@ -16,7 +18,12 @@ var Menu = (function () {
     function isOpen() { return stack.length > 0; }
     function close() { stack = []; box.hidden = true; }
     function back() {
-        if (stack.length > 1) { stack.pop(); message = ''; return draw(); }
+        if (stack.length > 1) {
+            var left = stack.pop().page;
+            message = ''; draw();
+            if (left.done) left.done();
+            return;
+        }
         onClose();
     }
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
@@ -31,11 +38,13 @@ var Menu = (function () {
         box.appendChild(el('h1', '', t.page.title));
         list = el('div', 'rows');
         box.appendChild(list);
+        var foot = el('div', 'foot');
         rows.forEach(function (r) {
-            var row = r.el = el('div', 'row' + (r.info ? ' info' : ''));
+            var row = r.el = el('div', 'row' + (r.info ? ' info' : '') + (r.sum ? ' sum' : '') + (r.run && r.value ? ' pick' : ''));
             row.id = 'row-' + r.id;
-            row.appendChild(el(r.run ? 'b' : 'label', '', r.info || r.label));
-            if (r.values) row.appendChild(el('b', 'value', r.values.filter(function (v) { return v[0] === s[r.key]; })[0][1]));
+            row.appendChild(el(r.run && !r.value ? 'b' : 'label', '', r.info || r.label));
+            if (r.run && r.value) row.appendChild(el('b', 'value' + (r.dim ? ' dim' : ''), r.value));
+            else if (r.values) row.appendChild(el('b', 'value', r.values.filter(function (v) { return v[0] === s[r.key]; })[0][1]));
             else if (r.key) {
                 r.input = el('input');
                 r.input.type = r.type || 'text'; r.input.value = s[r.key]; r.input.placeholder = r.hint || ''; r.input.tabIndex = -1;
@@ -43,9 +52,10 @@ var Menu = (function () {
                 row.appendChild(r.input);
             }
             row.onclick = function () { if (r.info) return; select(r.id); if (!r.input) act(1); };
-            list.appendChild(row);
+            (r.foot ? foot : list).appendChild(row);
         });
         box.appendChild(el('p', 'message', message));
+        if (foot.firstChild) box.appendChild(foot);
         list.scrollTop = scrolled;
         select(t.sel);
     }

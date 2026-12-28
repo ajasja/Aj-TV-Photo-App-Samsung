@@ -22,7 +22,8 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #menu .rows.below { -webkit-mask-image: linear-gradient(#000 88%, transparent); }
 #menu .rows.above { -webkit-mask-image: linear-gradient(transparent, #000 12%); }
 #menu .rows.above.below { -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
-#menu h1, #menu .message { flex: none; }
+#menu h1, #menu .message, #menu .foot { flex: none; }
+#menu .foot { margin-top: auto; }
 #menu h1, .row b:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #menu .row.info b { white-space: normal; word-wrap: break-word; }
 #menu h1 { margin: 0 0 24px 20px; font-size: 46px; font-weight: 600; }
@@ -32,6 +33,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .row b { font-weight: 600; color: #fff; }
 .row.sel .value:before { content: "\2039\00a0\00a0"; color: #6db3f2; }
 .row.sel .value:after { content: "\00a0\00a0\203a"; color: #6db3f2; }
+.row.pick .value:before { content: "" !important; }
+.row .value.dim { font-weight: 400; color: #8b98a5; }
+#menu .row.sum label { font-size: 30px; color: #ffd479; }
+#empty { position: absolute; left: 0; top: 42%; width: 100%; box-sizing: border-box; padding: 0 200px; text-align: center; color: #b9c4cf; font-size: 36px; white-space: pre-line; }
+body.menu #empty { padding: 0 60px 0 1020px; }
 .row input { width: 450px; box-sizing: border-box; padding: 5px 14px; font: inherit; color: #fff; background: #0c0f13;
              border: 2px solid #3a4653; border-radius: 6px; outline: none; }
 .row input:focus { border-color: #ffd479; }

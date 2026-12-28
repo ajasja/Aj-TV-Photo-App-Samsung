@@ -55,6 +55,12 @@ var Order = (function () {
             line.forEach(function (p, i) { place[p.path] = i; });
             soon = soon.filter(function (x) { return x.p.path in place; });
         }
+        /* Removes the others from the history; the position moves along. */
+        function keep(wanted) {
+            var now = -1, kept = [];
+            history.forEach(function (h, i) { if (wanted(h)) { kept.push(h); if (i <= at) now++; } });
+            history = kept; at = now;
+        }
         /* The place after p, also when p itself is gone. */
         function after(p) {
             if (p.path in place) return place[p.path] + 1;
@@ -72,7 +78,13 @@ var Order = (function () {
             for (var x in extra) shown[x] = true;
             for (var i = 0; i < place[resumed]; i++) if (!early[line[i].path]) shown[line[i].path] = true;
         }
-        function setPhotos(list) { photos = list; sort(); if (!listed) markShown(); }
+        /* Going back never leads to a photo that is no longer in the list; the current one stays. */
+        function setPhotos(list) {
+            photos = list; sort();
+            var c = current();
+            keep(function (h) { return h === c || h.path in place; });
+            if (!listed) markShown();
+        }
         function setMode(m, r) {
             if (m === mode && !!r === reverse) return;
             mode = m; reverse = !!r;
@@ -140,10 +152,12 @@ var Order = (function () {
                 steps++;
                 history = history.slice(Math.max(0, at - 499), at + 1); history.push(p); at = history.length - 1;
             }
+            /* The one that was on the screen may not belong to the list any more. */
+            keep(function (h) { return h === p || h.path in place; });
         }
         function skip(p) {
             bad[p.path] = stamp(p);
-            history = history.filter(function (h, i) { if (h !== p) return true; if (i <= at) at--; return false; });
+            keep(function (h) { return h !== p; });
             sort();
         }
         function position() {

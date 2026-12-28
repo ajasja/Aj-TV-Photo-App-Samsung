@@ -1,6 +1,6 @@
 # AJ's TV Photos: specification
 
-Status: draft 8, 2026-12-28. The current version is 0.3.2: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
+Status: draft 8, 2026-12-28. The current version is 0.4.2: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
 
 **Starting in a new session?** Read "What is built", then section 10. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
 
@@ -8,12 +8,12 @@ AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung 
 
 Points marked **(verify)** are assumptions to test on a TV.
 
-## What is built (version 0.3.2)
+## What is built (version 0.4.2)
 
 | Area | Works now | Not built yet |
 |---|---|---|
 | **Photo source** (3.1) | SMB with password or guest login, one field for share and folder, picking them from lists, port and domain under Advanced settings, clear error messages, automatic retry | USB in the menus (the background service can already read USB), a separate Test connection |
-| **Selection** (3.2) | Everything under the start folder, any depth; hidden files skipped | What to show: folders, years and months, photo counts; Include subfolders on/off |
+| **Selection** (3.2) | Everything under the start folder, any depth; hidden files skipped. What to show: from and to a month, On this day, Near this day, On this month | Include subfolders on/off |
 | **Order** (3.3) | Shuffle, date and name, both directions; the position is remembered | |
 | **Rotation** (3.4) | All 8 EXIF values, startup check for browsers that rotate by themselves, turning by hand with Up and Down | |
 | **New photos** (3.5) | Found at the start and while the app runs, Look now | Rebuild photo list, reacting to USB drives |
@@ -21,7 +21,7 @@ Points marked **(verify)** are assumptions to test on a TV.
 | **Start** (3.7) | Slideshow starts by itself, before the scan ends | Starting from a saved photo list: folders are listed again at every start, only the dates are saved |
 | **Preloading** (3.8) | Previous, current and next photo are kept ready | Downloading the photo after the next one |
 | **Remote** (4) | All buttons | |
-| **Settings** (6) | Photo source, Order, Display, New photos, Start, About | What to show, list of all skipped files, log |
+| **Settings** (6) | Photo source, What to show, Order, Display, New photos, Start, About | List of all skipped files, log |
 | **Screensaver** (5.2) | Switched off during the slideshow | Hidden video for OLED TVs |
 
 **Tried by the user on the TV:** sharp and upright photos, crossfade, slow zoom, and the Left, Right and OK buttons.
@@ -93,16 +93,17 @@ The photo source is a setting, with no built-in default. It can be changed at an
 
 - **Any folder structure works:** all photos in one folder, nested folders of any depth, or a mix.
 - **Include subfolders:** on by default.
-- **No folder exclusions:** the app shows everything under the start folder. Unwanted folders are kept out by choosing the start folder or **Selected folders**.
+- **No folder exclusions:** the app shows everything under the start folder. Unwanted folders are kept out by choosing the start folder.
 - Hidden files and folders, and those starting with `.` or `@`, are always skipped.
-- **What to show**, one of:
-  - All photos
-  - Selected folders
-  - Selected years and months, by the date the photo was taken
+- **What to show** has three settings: **Photos** (all days, on this day, near this day, on this month), **From** and **To**.
 - **Year and month always mean when the photo was taken,** never the folder name.
-- Months can be chosen without a year. For example, "December, all years".
-- Photos with only an uncertain date (see 3.3) are grouped under "Unknown date".
-- Each choice shows its photo count before it is applied.
+- **From** and **To** are a year and month each, and both are included. Each can be left without a limit; the menu then shows it in grey with the oldest or newest month there is.
+- **On this day**, **Near this day** (3 days on either side) and **On this month** mean today's day, days or month in any year, within **From** and **To**. They change by themselves at midnight. 29 February counts as the 28th in years without it.
+- **On this day** without photos takes the days of **Near this day**, then the whole month, and says so on the screen. **Near this day** without photos takes the whole month. **On this month** is never widened.
+- A choice without any photos is refused, and the earlier one stays. When photos run out later, such as on a new day, a text on a black screen says so, until there are photos again.
+- The slideshow changes when the page is left. The choice is one setting for all folders.
+- Photos with only an uncertain date (see 3.3) are shown only when nothing is limited. The menu says how many are left out.
+- Each choice shows its photo count before it is applied. The summary and the notes are at the very bottom of the menu.
 
 ### 3.3 Order
 
@@ -276,7 +277,7 @@ Tessel is GPL-3.0 from version 1.58.2 on, which does not fit a BSD app. The serv
 ## 6. Settings screen
 
 1. **Photo source:** SMB or USB, connection details, start folder, Browse, Test connection
-2. **What to show:** all, folders, or years and months; subfolders
+2. **What to show:** all days, on this day, near this day or on this month; from and to; subfolders
 3. **Order:** shuffle, date or name, and direction
 4. **Display:** everything in section 3.6
 5. **Start:** start the slideshow when the app opens
@@ -297,7 +298,7 @@ Speed figures are targets, not measurements.
 | 4 | Photos with all 8 orientation values | All upright, none rotated twice |
 | 5 | Shuffle a set of 50 | All 50 shown once before a repeat |
 | 6 | Sort by date and by name | Order matches a list made on the PC |
-| 7 | Select "December, all years" | Only December photos; the count matches the PC list |
+| 7 | In December, select **On this month** | Only December photos; the count matches the PC list |
 | 8 | Copy a photo to the source during the slideshow | It appears after the next check, without a restart |
 | 9 | Turn the blurred background off and on | Black or blurred at once; no stutter in either mode |
 | 10 | Disconnect the server for 2 minutes | Message shown, then it continues by itself |
@@ -313,7 +314,7 @@ Speed figures are targets, not measurements.
 
 Order, date, rotation and selection logic also gets automated tests that run on the PC, with photo folders generated for the tests.
 
-**Checked so far** by automated tests on the PC: 4, 5, 6, 8, 9 (on and off), 10 (a short outage), 13, 14 (no write request is ever sent) and most of 18. On the TV: test 2 with 1,607 photos, which were all listed in under 0.7 s, and the crossfade part of 15.
+**Checked so far** by automated tests on the PC: 4, 5, 6, 7, 8, 9 (on and off), 10 (a short outage), 13, 14 (no write request is ever sent) and most of 18. On the TV: test 2 with 1,607 photos, which were all listed in under 0.7 s, and the crossfade part of 15.
 
 ## 8. Milestones
 
@@ -412,7 +413,7 @@ An earlier test with generated photos gave 33 frames/s with subtle zoom and 50 w
 
 ```powershell
 python scripts/build.py
-tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js tests/changes.test.js
+tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js tests/changes.test.js tests/choose.test.js
 tools\node\node.exe scripts/tv.js 192.168.0.101 install
 tools\node\node.exe scripts/tv.js 192.168.0.101 debug
 tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
@@ -435,12 +436,13 @@ tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
 | `app/js/browse.js` | Picking a share and folder from lists |
 | `app/js/show.js` | Slideshow: preloading, crossfade, text, pause, retry, remembering the position |
 | `app/js/order.js` | Which photo comes next. Shuffle sorts by a number made from a seed and the path, so only the seed, the current photo and the new photos still waiting are saved |
+| `app/js/filter.js` | What to show: which photos match, and the choice in words |
 | `app/js/library.js` | Finding photos, looking for changes, reading dates, turns by hand, IndexedDB. A photo stays the same object as long as the app runs, because the slideshow compares objects |
 | `app/js/photo.js` | Turning a file into a slide: decoding, rotating, scaling, blurred background |
 | `app/js/exif.js`, `dates.js` | EXIF data; dates from file names and dates as text |
 | `app/js/api.js`, `platform.js` | Requests to the service; everything only a TV has |
 | `app/service/service.js` | Background service: SMB client, USB, local web server |
-| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `app` and `changes` (the whole page in headless Edge, opened by `page.js`) |
+| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `app`, `changes` and `choose` (the whole page in headless Edge, opened by `page.js`) |
 
 **When adding features:**
 
@@ -492,4 +494,4 @@ These come from Tessel's code and comments unless noted.
 4. The user, who has to be at the TV, judges how it looks and tries the remote.
 5. Update "What is built", the measurements and this section, and replace any **(verify)** marks that are settled.
 
-**Suggested order:** years, months and folders to show, then USB, then Slovenian menus.
+**Suggested order:** USB, then Slovenian menus. The user decided against choosing by folder.

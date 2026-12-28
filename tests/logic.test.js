@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 const Order = require('../app/js/order.js'), Dates = require('../app/js/dates.js'), Settings = require('../app/js/settings.js');
+global.Dates = Dates;
+const Filter = require('../app/js/filter.js');
 const photos = n => Array.from({ length: n }, (_, i) => ({ path: 'a/IMG_' + i + '.jpg', date: '2020' }));
 const walk = (o, n) => Array.from({ length: n }, () => { const p = o.next(); o.moveTo(p); return p.path; });
 
@@ -105,6 +107,51 @@ test('dates on the screen', () => {
     assert.equal(Dates.show('2018-01-08', true, 'sl'), '8. 1. 2018');
     assert.equal(Dates.show('', true, 'sl'), '');
     assert.equal(Dates.fromTime(new Date(2020, 1, 3, 4, 5, 6).getTime()), '2020-02-03T04:05:06');
+});
+const dated = (...days) => days.map((d, i) => ({ path: i + '.jpg', date: d, sure: true }));
+const picked = (photos, c, day, final = true) => { const r = Filter.select(photos, { when: 'all', from: '', to: '', ...c }, day || '2026-12-28', final); return [r.photos.map(p => p.date.slice(0, 10)).join(' '), r.wide, r.undated]; };
+test('from and to, both included', () => {
+    const p = dated('2018-02-28T23:59:59', '2018-03-01T00:00:00', '2020-06-30T23:59:59', '2020-07-01').concat({ path: 'x', date: '2019-01-01', sure: false });
+    assert.deepEqual(picked(p, { from: '2018-03', to: '2020-06' }), ['2018-03-01 2020-06-30', 0, 1]);
+    assert.deepEqual(picked(p, { from: '2020-06' }), ['2020-06-30 2020-07-01', 0, 1]);
+    assert.deepEqual(picked(p, { to: '2018-02' }), ['2018-02-28', 0, 1]);
+    assert.equal(picked(p, {})[0].split(' ').length, 5, 'everything, also without a certain date');
+});
+test('on this day and on this month, within the dates', () => {
+    const p = dated('2017-12-28T10:00:00', '2018-12-28', '2019-12-31', '2020-12-05', '2021-01-01', '2022-07-01');
+    assert.deepEqual(picked(p, { when: 'day' }), ['2017-12-28 2018-12-28', 0, 0]);
+    assert.deepEqual(picked(p, { when: 'day', from: '2018-01' }), ['2018-12-28', 0, 0]);
+    assert.deepEqual(picked(p, { when: 'day', from: '2019-01' }), ['2019-12-31', 1, 0], 'three days on either side');
+    assert.deepEqual(picked(p, { when: 'day', from: '2019-01' }, '2026-12-30'), ['2019-12-31 2021-01-01', 1, 0], 'over the new year');
+    assert.deepEqual(picked(p, { when: 'day', from: '2020-01', to: '2020-12' }), ['2020-12-05', 2, 0], 'then the month');
+    assert.deepEqual(picked(p, { when: 'day', from: '2022-01' }), ['', 0, 0], 'and no further');
+    assert.deepEqual(picked(p, { when: 'day', from: '2019-01' }, '2026-12-28', false), ['', 0, 0], 'not while dates are still being read');
+    assert.deepEqual(picked(p, { when: 'near' }), ['2017-12-28 2018-12-28 2019-12-31', 0, 0], 'near: always three days on either side');
+    assert.deepEqual(picked(p, { when: 'near', from: '2020-01', to: '2020-12' }), ['2020-12-05', 2, 0], 'near: then the month');
+    assert.deepEqual(picked(p, { when: 'month', to: '2019-12' }), ['2017-12-28 2018-12-28 2019-12-31', 0, 0]);
+    assert.deepEqual(picked(p, { when: 'month' }, '2026-05-01'), ['', 0, 0], 'a month is never widened');
+    assert.equal(picked(dated('2020-02-29'), { when: 'day' }, '2026-02-28')[1], 0, '29 February in a year without it');
+    assert.equal(picked(dated('2020-02-29'), { when: 'day' }, '2024-02-28')[1], 1);
+});
+test('the choice in words', () => {
+    const say = (when, from, to) => Filter.describe({ when, from, to }, '2026-12-28');
+    assert.equal(say('all', '', ''), 'All photos'); assert.equal(say('all', '2018-03', ''), 'From March 2018 onwards');
+    assert.equal(say('all', '', '2020-06'), 'Up to June 2020'); assert.equal(say('month', '2018-01', '2023-12'), 'December, from January 2018 to December 2023');
+    assert.equal(say('day', '2018-03', '2018-03'), '28 December, in March 2018');
+    assert.equal(Filter.note(1, '2026-12-28'), 'No photos from 28 December, showing 25 to 31 December');
+    assert.equal(Filter.note(1, '2026-12-30'), 'No photos from 30 December, showing 27 December to 2 January');
+    assert.equal(say('near', '2018-01', ''), '25 to 31 December, from January 2018 onwards');
+    assert.equal(Filter.note(2, '2026-12-28', 'near'), 'No photos from 25 to 31 December, showing all of December');
+    assert.equal(Filter.note(2, '2026-12-28'), 'No photos from 28 December, showing all of December');
+});
+test('going back never leads to a photo that is not shown any more', () => {
+    const o = Order.create(), all = photos(10); o.setMode('name'); o.setPhotos(all); walk(o, 6);
+    o.setPhotos(all.filter((p, i) => i !== 4 && i !== 5)); assert.equal(o.current().path, 'a/IMG_5.jpg');
+    assert.equal(o.previous().path, 'a/IMG_3.jpg'); assert.equal(o.next().path, 'a/IMG_6.jpg');
+    o.moveTo(o.next()); assert.equal(o.previous().path, 'a/IMG_3.jpg', 'also after moving on');
+    const b = Order.create(); b.setMode('name'); b.setPhotos(all); walk(b, 8);
+    b.setPhotos(all.filter((p, i) => i > 2)); assert.equal(b.current().path, 'a/IMG_7.jpg', 'several earlier ones gone');
+    assert.equal(b.previous().path, 'a/IMG_6.jpg'); assert.equal(b.next().path, 'a/IMG_8.jpg');
 });
 test('share and folder in one field', () => {
     const want = { host: '', share: 'media', path: 'galerija/Slideshow' };

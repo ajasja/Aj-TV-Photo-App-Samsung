@@ -7,6 +7,7 @@ var Show = (function () {
     var before = null, current = null, ahead = null;       // at most three slides are kept
     var cancel = null, fading = false, paused = false, covered = false, wanted = 0;
     var timer = 0, turnTimer = 0, saverTimer = 0, skipped = [], lastFade = '', onEmpty = null;
+    var chosen = {}, wide = 0, noted = '', day = '', blank = false, fresh = [];      // what to show, see filter.js
 
     function drop(slide) {
         if (!slide || !slide.el) return null;
@@ -39,7 +40,9 @@ var Show = (function () {
             order.skip(entry);
             if (order.count()) return load(getEntry, cb);
             cancel = null; hold();
-            if (!current) { running = false; onEmpty('None of the photos could be shown.'); }
+            if (current) return;
+            if (Filter.active(chosen)) return empty('None of these photos could be shown.');
+            running = false; onEmpty('None of the photos could be shown.');
         });
         cancel = function () { stopped = true; clearTimeout(retry); abort(); };
         hold();
@@ -55,6 +58,7 @@ var Show = (function () {
         });
     }
     function advance() {
+        if (waiting) return;
         if (fading) { wanted = 1; return; }
         clearTimeout(timer);
         if (!ahead) { wanted = 1; return prepare(); }
@@ -63,6 +67,7 @@ var Show = (function () {
         show(slide);
     }
     function back() {
+        if (waiting) return;
         if (fading) { wanted = -1; return; }
         var entry = order.previous();
         wanted = 0;
@@ -75,6 +80,7 @@ var Show = (function () {
     function show(slide, backwards, inPlace) {
         var old = current, frames = [], fade = inPlace || s.transition === 'none' ? 0 : old ? s.fadeTime : 400;
         current = slide; fading = true; hold();
+        if (blank) { blank = false; $('empty').hidden = true; saver(); }
         if (!inPlace) { order.moveTo(slide.entry); savePosition(); }
         slide.el.style.transition = slide.photo.style.transition = 'none';
         slide.el.style.opacity = fade ? 0 : 1;
@@ -139,9 +145,9 @@ var Show = (function () {
     setInterval(function () { if (running) drawText(); }, 5000);
 
     var noticeTimer = 0;
-    function notice(text) {
+    function notice(text, time) {
         $('notice').textContent = text; $('notice').hidden = false;
-        clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { $('notice').hidden = true; }, 2500);
+        clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { $('notice').hidden = true; }, time || 2500);
     }
 
     /* ── control ── */
@@ -154,7 +160,7 @@ var Show = (function () {
     /* A new source: everything of the old one goes. Photos arrive through photosChanged. */
     function open(newSource, empty) {
         stop();
-        source = newSource; onEmpty = empty; skipped = []; running = waiting = true; paused = false; began = Date.now();
+        source = newSource; onEmpty = empty; skipped = []; fresh = []; noted = ''; choose(); running = waiting = true; paused = false; began = Date.now();
         var saved = null;
         try { saved = JSON.parse(localStorage.getItem('position')); } catch (e) {}
         if (saved && saved.source !== source) saved = null;
@@ -163,19 +169,82 @@ var Show = (function () {
         order.setMode(s.order, reverse());
     }
     function reverse() { return s.order === 'date' ? s.newestFirst : s.order === 'name' && s.reverseName; }
+    /* Everything read: only then is it certain that there are no photos for a choice. */
+    function complete() { var lib = Library.state(); return lib.listed && lib.read === lib.toRead; }
+    function choose() { chosen = { when: s.when, from: s.from, to: s.to }; }
+    /* Gives the order the photos that match. final: no more are expected. */
+    function filter(final) {
+        var lib = Library.state();
+        day = Filter.today();
+        var r = Filter.select(lib.photos, chosen, day, final);
+        wide = r.wide;
+        order.setPhotos(r.photos);
+        if (lib.listed) {
+            /* New photos wait here until their date is known. */
+            var known = {}, all = complete();
+            fresh = fresh.concat(Library.takeFresh());
+            r.photos.forEach(function (p) { known[p.path] = true; });
+            order.found(fresh.filter(function (p) { return known[p.path]; }));
+            fresh = fresh.filter(function (p) { return !all && !known[p.path]; });
+        }
+        var text = Filter.note(wide, day, chosen.when);
+        if (text && text !== noted) notice(text, 8000);
+        noted = text;
+    }
+    /* No photo to show: a text on a black screen. It goes on by itself when there is a photo again. */
+    function empty(text) {
+        stopLoading(); clearTimeout(timer); clearTimeout(turnTimer);
+        fading = false; wanted = 0; waiting = true; resumePath = '';
+        before = drop(before); current = drop(current); ahead = drop(ahead); hold();
+        $('text').textContent = ''; $('empty').textContent = text; $('empty').hidden = false;
+        if (!blank) { blank = true; saver(); }
+    }
+    function nothing() {
+        if (!complete()) return 'Looking for photos: ' + Filter.describe(chosen, day) + '…';
+        return 'No photos for: ' + Filter.describe(chosen, day) + '\nPress Back and open What to show to choose something else.';
+    }
+    /* What to show was changed in the menu. When nothing matches, the earlier choice stays: returns what to tell. */
+    function choiceChanged() {
+        if (s.when === chosen.when && s.from === chosen.from && s.to === chosen.to) return '';
+        if (!running) return '';
+        var old = chosen, lib = Library.state();
+        choose();
+        if (complete() && !Filter.select(lib.photos, chosen, Filter.today(), true).photos.length && order.count()) {
+            var text = 'No photos for: ' + Filter.describe(chosen, Filter.today()) + '. The earlier choice was kept.';
+            s.when = old.when; s.from = old.from; s.to = old.to; Settings.save();
+            chosen = old;
+            return text;
+        }
+        refresh();
+        return '';
+    }
+    /* Applies the choice again: it was changed, or a new day began. The current photo stays if it still matches. */
+    function refresh() {
+        if (waiting) return photosChanged();
+        filter(complete());
+        if (!order.count()) return empty(nothing());
+        savePosition();
+        if (before && !order.has(before.entry)) before = drop(before);
+        ahead = drop(ahead);
+        stopLoading();
+        if (!order.has(current.entry)) return advance();
+        if (!fading) { schedule(); prepare(); }
+    }
+    setInterval(function () { if (running && chosen.when !== 'all' && day && day !== Filter.today()) refresh(); }, 5000);
     function photosChanged() {
         if (!running) return;
         var lib = Library.state();
-        order.setPhotos(lib.photos.slice());
-        if (lib.listed) order.found(Library.takeFresh());
+        filter(complete() || !waiting);
         if (!waiting) {
+            if (!order.count()) return empty(nothing());
             savePosition();
-            if (before && !good(before)) before = drop(before);
+            if (before && (!good(before) || !order.has(before.entry))) before = drop(before);
             if (ahead && (!good(ahead) || !order.has(ahead.entry) || (s.order !== 'shuffle' && ahead.entry !== order.next()))) ahead = drop(ahead);
             if (!fading) prepare();
             return;
         }
         if (!lib.photos.length) { if (lib.listed) { running = false; onEmpty('There are no photos in this folder.'); } return; }
+        if (!order.count()) return empty(nothing());
         /* Wait a moment for the remembered photo, or in a sorted order for the first one. */
         var first = resumePath ? order.resume(resumePath) : null;
         if (!first && !lib.listed && (resumePath || s.order !== 'shuffle') && Date.now() - began < 3000) return;
@@ -229,21 +298,21 @@ var Show = (function () {
     function stop() {
         running = false; stopLoading(); clearTimeout(timer); clearTimeout(turnTimer); wanted = 0; fading = false;
         before = drop(before); current = drop(current); ahead = drop(ahead); hold();
-        $('stage').textContent = ''; $('text').textContent = ''; $('offline').hidden = true;
+        $('stage').textContent = ''; $('text').textContent = ''; $('offline').hidden = true; $('empty').hidden = true; blank = false;
         saver();
     }
     /* The TV's screensaver stays off during the slideshow. After 5 minutes of pause it may come. The TV can forget this, so it is repeated. */
     function saver() {
         clearTimeout(saverTimer);
-        if (running && !paused && !covered) Platform.screenSaver(false);
+        if (running && !paused && !covered && !blank) Platform.screenSaver(false);
         else saverTimer = setTimeout(function () { Platform.screenSaver(true); }, running ? SAVER_AFTER : 0);
     }
-    setInterval(function () { if (running && !paused && !covered) Platform.screenSaver(false); }, 60000);
+    setInterval(function () { if (running && !paused && !covered && !blank) Platform.screenSaver(false); }, 60000);
     function togglePause() { paused = !paused; notice(paused ? 'Paused' : 'Playing'); if (!fading) schedule(); saver(); }
     function cover(on) { covered = on; if (!fading) schedule(); saver(); }      // a menu is open
 
-    return { open: open, stop: stop, photosChanged: photosChanged, orderChanged: orderChanged, lookChanged: lookChanged,
+    return { open: open, stop: stop, photosChanged: photosChanged, orderChanged: orderChanged, lookChanged: lookChanged, choiceChanged: choiceChanged,
              textChanged: drawText, turn: turn, next: advance, back: back, togglePause: togglePause, cover: cover, notice: notice,
              running: function () { return running; },
-             info: function () { return { slide: current, position: order && order.position(), count: order ? order.count() : 0, skipped: skipped, fade: lastFade }; } };
+             info: function () { return { slide: current, position: order && order.position(), count: order ? order.count() : 0, skipped: skipped, choice: Filter.describe(chosen, day || Filter.today()) + (noted ? ' (' + noted + ')' : ''), fade: lastFade }; } };
 })();

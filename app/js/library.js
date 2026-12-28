@@ -62,7 +62,7 @@ var Library = (function () {
     /* changed() is called when photos or dates were added; failed(error) when the start folder cannot be read. */
     function open(source, root, changed, failed) {
         close();
-        var id = run, key = source + '|', prefix = key + (root ? root + '/' : ''), known = {}, turns = {}, unread = [], done = [], readers = 0, busy = false;
+        var id = run, key = source + '|', prefix = key + (root ? root + '/' : ''), known = {}, turns = {}, unread = [], done = [], readers = 0, busy = false, lastDates = 0;
         var st = state = empty();
         dbKey = key;
         function stale() { return id !== run; }
@@ -173,7 +173,7 @@ var Library = (function () {
                 }
                 st.read++;
                 if (done.length >= 50) { write(done, []); done = []; }
-                if (st.read % 500 === 0) changed();
+                if (Date.now() - lastDates > (st.photos.length > 5000 ? 15000 : 2000)) { lastDates = Date.now(); changed(); }
                 readDates();
             }, bytes);
         }

@@ -7,7 +7,7 @@ test('turning by hand, new photos and a lost server', async t => {
     const { dir, smb, smbPort, errors, cdp, js, until, key, shot, message, set, pick, value, shown, steady, turn, texts, sleep } = await openPage(t, 18211);
     await set('host', '127.0.0.1'); await set('user', 'aj'); await set('pass', 'topsecret'); await set('location', 'photos/show');
     await pick('advanced'); await set('port', String(smbPort));
-    await js(`Settings.values.order = 'name'; Settings.values.fadeTime = 500; 1`);
+    await js(`Settings.values.order = 'name'; Settings.values.fadeTime = 500; Settings.save(); 1`);           // saved, because the page is reloaded below
     await pick('connect'); await until(`document.querySelector('.slide .photo')`, 'first photo');
     await until(`Library.state().listed && Library.state().read === Library.state().toRead`);
     const names = ['24 megapixels.jpg', 'first.gif', 'full.png', 'old.bmp', 'portrait & 100%.jpg', 'small.webp'];
@@ -50,7 +50,7 @@ test('turning by hand, new photos and a lost server', async t => {
     assert.equal(await js(`Library.state().photos.filter(p => /added/.test(p.path))[0].date`), '2018-01-08T18:44:38');
     const later = []; for (let i = 0; i < 7; i++) { await steady(); await turn(39); later.push(await shown()); }
     assert.ok(later.includes('added.jpg') && later.includes('damaged.jpg') && !later.includes('small.webp'), later.join());
-    assert.equal(await js(`Show.info().count`), 7, 'one new, one repaired, one gone; text.jpg was skipped on the way');
+    assert.equal(await js(`Show.info().count`), 7, 'one new, one repaired, one gone; text.jpg was skipped on the way: ' + later.join() + ' | ' + await js(`JSON.stringify([Show.info().skipped, Library.state().photos.map(p => p.path.split('/').pop())])`));
     fs.renameSync(path.join(dir, 'share', 'show'), path.join(dir, 'share', 'away')); fs.mkdirSync(path.join(dir, 'share', 'show'));
     assert.match(await check(), /empty/); assert.equal(await js(`Show.info().count`), 7, 'an empty folder does not end the slideshow');
     fs.rmdirSync(path.join(dir, 'share', 'show')); fs.renameSync(path.join(dir, 'share', 'away'), path.join(dir, 'share', 'show'));

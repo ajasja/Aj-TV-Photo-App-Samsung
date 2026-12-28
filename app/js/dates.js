@@ -27,6 +27,6 @@ var Dates = (function () {
         var s = language === 'sl' ? +m[3] + '. ' + +m[2] + '. ' + m[1] : +m[3] + ' ' + MONTHS[m[2] - 1] + ' ' + m[1];
         return withTime && m[4] ? s + ', ' + m[4] : s;
     }
-    return { fromTime: fromTime, fromName: fromName, show: show };
+    return { MONTHS: MONTHS, fromTime: fromTime, fromName: fromName, show: show };
 })();
 if (typeof module === 'object') module.exports = Dates;
