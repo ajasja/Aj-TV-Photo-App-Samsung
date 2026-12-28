@@ -1,0 +1,4 @@
+tools/
+build/
+*.wgt
+__pycache__/

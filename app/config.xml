@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns:tizen="http://tizen.org/ns/widgets" xmlns="http://www.w3.org/ns/widgets"
+        id="https://github.com/ajasja/AjTvPhotoApp" version="0.1.1" viewmodes="maximized">
+    <tizen:application id="AjTvPhotos.AjTvPhotoApp" package="AjTvPhotos" required_version="4.0"/>
+    <content src="index.html"/>
+    <icon src="icon.png"/>
+    <name>AJ's TV Photos</name>
+    <description>Photo slideshow from an SMB share or a USB drive.</description>
+    <tizen:profile name="tv-samsung"/>
+
+    <!-- A web app cannot open SMB connections. This Node.js service can, and it only reads. -->
+    <tizen:service id="AjTvPhotos.service">
+        <tizen:content src="service/service.js"/>
+        <tizen:name>AJ's TV Photos service</tizen:name>
+    </tizen:service>
+
+    <!-- The page talks to that service and to nothing else. -->
+    <access origin="http://127.0.0.1:8137" subdomains="false"/>
+    <tizen:allow-mixed-content>true</tizen:allow-mixed-content>
+    <tizen:content-security-policy>default-src 'self' 'unsafe-inline' data: blob:; script-src * 'unsafe-inline' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:8137; img-src 'self' data: blob:</tizen:content-security-policy>
+
+    <!-- Open the on-screen keyboard only after OK on a text field (2022 and later). -->
+    <tizen:metadata key="http://samsung.com/tv/metadata/use.keypad.without.useraction" value="false"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable"
+                   encryption="disable" install-location="auto" hwkey-event="enable"/>
+
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <feature name="http://tizen.org/feature/web.service"/>
+
+    <!-- Do not add http://tizen.org/privilege/power: some TVs then refuse the whole package. -->
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:privilege name="http://tizen.org/privilege/mediastorage"/>
+    <tizen:privilege name="http://tizen.org/privilege/externalstorage"/>
+    <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+</widget>

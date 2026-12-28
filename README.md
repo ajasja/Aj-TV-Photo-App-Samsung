@@ -1,0 +1,32 @@
+# AJ's TV Photos
+
+A photo slideshow app for Samsung TVs from 2018 or later. It reads photos directly from an SMB share or a USB drive, and never writes to either.
+
+**Status:** milestone 1, a test version. It connects to an SMB share, shows the photos it finds and measures how the TV copes. [TV-Photo-app.md](TV-Photo-app.md) is the full specification.
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `app/` | Everything that goes into the package: web app, background service, licences |
+| `scripts/` | Build script, and a helper that installs and debugs on a TV |
+| `tests/` | Automated tests, with a small SMB server and generated photos |
+| `tools/` | Downloaded tools, not in Git: Node.js in `node/`, `sdb/` and `apps2samsung-cli/` |
+
+## Build, test and install
+
+Python 3 builds the package. The tests also need Pillow, NumPy, and Edge or Chrome.
+
+```powershell
+python scripts/build.py
+tools\node\node.exe --test tests/service.test.js tests/app.test.js
+tools\node\node.exe scripts/tv.js <TV IP> install
+```
+
+The TV must be in Developer Mode, with this PC's address as its Host PC IP. Close the Apps2Samsung window first. Section 10.4 of the specification says where to get the tools.
+
+## Licence
+
+BSD 3-Clause, see [LICENSE](LICENSE). The SMB client comes from Tessel 1.58.1, which is under the MIT licence, see [app/licenses/TESSEL-MIT.txt](app/licenses/TESSEL-MIT.txt).
+
+Based on Tessel by Patrick, https://github.com/PatrickSt1991/tessel-tizen-tv
