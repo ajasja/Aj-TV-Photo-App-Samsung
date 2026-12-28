@@ -2,7 +2,7 @@
 
 Status: draft 8, 2026-12-28. The current version is 0.4.6: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
 
-**Starting in a new session?** Read "What is built", then section 10. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
+**Starting in a new session?** Read "What is built", then section 10. Section 11 has ideas for later. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
 
 AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung TVs. It reads photos directly from an SMB share or a USB drive, in any folder structure.
 
@@ -497,4 +497,71 @@ These come from Tessel's code and comments unless noted.
 4. The user, who has to be at the TV, judges how it looks and tries the remote.
 5. Update "What is built", the measurements and this section, and replace any **(verify)** marks that are settled.
 
-**Future plans, not started:** 1. USB drives in the menus. 2. Menus in Slovenian, with a language setting. On 2026-12-28 the user postponed both, to test the app for a while first. Do not start them without asking. The user decided against choosing by folder.
+## 11. Future ideas
+
+None of these is started. On 2026-12-28 the user postponed them, to test the app for a while first. Do not start any without asking. The user decided against choosing by folder.
+
+### 11.1 USB drives
+
+Choosing a USB drive in the menus. The background service can already read one.
+
+### 11.2 Menus in Slovenian
+
+With a language setting.
+
+### 11.3 Place names
+
+Show the city and country where a photo was taken, from the GPS coordinates in the photo, for example "Vienna, Austria". Names are in English (decided).
+
+- **How many photos have coordinates:** about 20%, from a sample of 720 of the user's 3,299 photos. Many photos have a GPS section without usable coordinates; treat those as having no location.
+- **Suggested way:** a list of towns inside the app, made from GeoNames (`cities1000` or `cities500`, CC BY 4.0, so About must credit GeoNames). The nearest town gives the city and country. It works without the internet, and no coordinates leave the TV.
+- **Weak spots:** near a border the nearest town can be in the other country, and a suburb or village can be chosen instead of the known city. Far from any town, show only the country or nothing.
+- **Not suggested:** an online service such as Nominatim. It gets the coordinates of private photos, needs the internet, and allows at most one request per second.
+- **What it takes:** `exif.js` also reads the coordinates, the index keeps them, and every JPEG is read once more. The text gets a Place setting (off, city, city and country). Photos without a location show no place. Date and location are read at the same time, so index photos only once. 
+- **Open:** the size of the list and the speed of the search on the TV, whether the main names in GeoNames are English everywhere, and whether a photo without a location may borrow it from one taken around the same time.
+
+### 11.4 Google Photos
+
+Researched on 2026-12-28. Points marked **(verify)** come from other developers, or could not be checked in Google's own pages.
+
+**What Google allows**
+
+| Way | What it gives | Problem |
+|---|---|---|
+| Library API | Only photos the app itself uploaded, since 31 March 2025 | Useless for a slideshow |
+| Ambient API | Made for photo frames and TVs | Only for companies or developers accepted into Google's partner program; others get an error (verify) |
+| Picker API | Photos the user picks by hand in Google Photos | No whole library, and new photos do not appear by themselves |
+| Phones copy photos to the server | Everything the phones copy; this app finds it as new photos | Needs a sync app on each phone, but no change here |
+
+**Suggested:** let the phones copy their photos to a folder on the server. It needs no Google sign-in, and new photos appear by themselves. The Picker API makes sense mainly for photos that exist only in Google Photos.
+
+**Open:** are the wanted photos still on the phones, or only in Google Photos?
+
+**How the Picker API would work**
+
+1. The TV shows a QR code. The user opens it on a phone, signs in to Google there and picks photos.
+2. The TV asks Google until the choice is finished, then gets the list of photos.
+3. The download addresses expire after 60 minutes, so the app must keep its own copies, scaled to the screen.
+
+- **Signing in on the TV:** Google's sign-in for TVs reportedly does not accept the Picker permission (verify). Then the sign-in has to run once on a PC or a small web page, and its key must reach the TV.
+- **Location:** Google removes it from downloaded photos, so 11.3 would not work for them.
+
+**What would be stored**
+
+| Item | Where | Notes |
+|---|---|---|
+| Google password | Nowhere | The user types it only on Google's own page |
+| Client ID and client secret of the user's own Google Cloud project | App settings on the TV | They identify the app, not the user. Never in the repo or the package |
+| Refresh token | Background service to Google only, saved in the app's private storage like the SMB password | The sensitive one: it allows access to the picked photos until it is revoked in the Google account. While the project is in "Testing", it expires after 7 days |
+| Access token | Memory only | Short-lived; made from the refresh token |
+| Copies of the picked photos | The app's private storage | New: today the app keeps no photos on the TV. Needs a size limit |
+
+**Other effects:** the app would need the internet for the first time, and the security policy in `config.xml` would have to allow Google's addresses. The service's old Node.js 4.4.3 may not accept Google's current certificates (verify).
+
+**Sources**
+
+- [Changes to the Library API in 2025](https://developers.google.com/photos/support/updates)
+- [Partner program, needed for the Ambient API](https://developers.google.com/photos/partner-program/overview)
+- [Picker API: sessions](https://developers.google.com/photos/picker/guides/sessions) and [picked photos, with the 60-minute limit](https://developers.google.com/photos/picker/guides/media-items)
+- [Google sign-in: limits while a project is in "Testing"](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview)
+- [Another developer's finding that sign-in for TVs refuses the Picker permission](https://github.com/Piotr-Miller/cast-tv/pull/1)
