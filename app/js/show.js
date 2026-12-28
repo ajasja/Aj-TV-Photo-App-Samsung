@@ -7,6 +7,7 @@ var Show = (function () {
     var before = null, current = null, ahead = null;       // at most three slides are kept
     var cancel = null, fading = false, paused = false, covered = false, wanted = 0;
     var timer = 0, turnTimer = 0, saverTimer = 0, skipped = [], lastFade = '', onEmpty = null;
+    var oldText = null;                                     // the text that is fading out
     var chosen = {}, wide = 0, noted = '', day = '', blank = false, fresh = [];      // what to show, see filter.js
 
     function drop(slide) {
@@ -91,7 +92,7 @@ var Show = (function () {
         slide.photo.style.transition = 'transform ' + (s.time * 1000 + fade) + 'ms linear';
         slide.el.style.opacity = 1;
         slide.photo.style.transform = 'scale(' + slide.to + ')';
-        setTimeout(drawText, fade / 2);
+        drawText(fade);
         (function frame(t) {
             if (current !== slide) return;
             if (t) frames.push(t);
@@ -100,6 +101,7 @@ var Show = (function () {
         })();
         function shown() {
             fading = false; hold();
+            if (oldText) drawText();
             if (fade && old && frames.length > 2) {
                 for (var j = 1, worst = 0; j < frames.length; j++) worst = Math.max(worst, frames[j] - frames[j - 1]);
                 lastFade = Math.round((frames.length - 1) * 1000 / (frames[frames.length - 1] - frames[0])) + ' frames/s, longest frame ' + Math.round(worst) + ' ms';
@@ -126,8 +128,19 @@ var Show = (function () {
         var parts = path.split('/');
         return parts.length > 1 ? parts[parts.length - 2] : Settings.login().share;
     }
-    function drawText() {
-        var box = $('text'), lines = [], e = current && current.entry;
+    function clearText() {
+        if (oldText) oldText.parentNode.removeChild(oldText);
+        oldText = null;
+        $('text').textContent = '';
+    }
+    /* With a fade time, the text changes together with the photo. Without one it changes at once, also during a fade. */
+    function drawText(fade) {
+        var box = $('text'), lines = [], e = current && current.entry, first = !box.firstChild;
+        if (oldText) { oldText.parentNode.removeChild(oldText); oldText = null; }
+        if (fade) {
+            oldText = box; box = oldText.cloneNode(false); oldText.id = '';
+            oldText.parentNode.insertBefore(box, oldText.nextSibling);
+        }
         if (e) {
             /* The photo itself is read by now, so its date is known even before the index gets there. */
             var date = current.info.taken || (e.sure ? e.date : '');
@@ -135,14 +148,37 @@ var Show = (function () {
             if (s.folder) lines.push(['folder', folderName(e.path)]);
             if (clockText()) lines.push(['clock', clockText()]);
         }
-        box.className = s.corner + ' ' + s.textSize;
+        box.className = 'text ' + s.corner + ' ' + s.textSize;
         box.textContent = '';
         lines.forEach(function (l) { var d = document.createElement('div'); d.className = l[0]; d.textContent = l[1]; box.appendChild(d); });
+        if (fade) fadeText(oldText, box, fade);
+        if (fade && !first) return;
         /* Moves a few pixels every three minutes, to protect the screen. */
         var step = Math.floor(Date.now() / 180000);
         box.style.transform = 'translate(' + (step * 5 % 13 - 6) + 'px,' + (step * 7 % 11 - 5) + 'px)';
     }
-    setInterval(function () { if (running) drawText(); }, 5000);
+    /* Lines that stay the same, at the same height, do not fade: two half-visible copies would look dimmed. */
+    function fadeText(from, to, time) {
+        var olds = [].slice.call(from.children), news = [].slice.call(to.children);
+        var tops = olds.map(function (d) { return d.getBoundingClientRect().top; });
+        news = news.filter(function (d) {
+            var top = d.getBoundingClientRect().top;
+            for (var i = 0; i < olds.length; i++) {
+                if (olds[i].className === d.className && olds[i].textContent === d.textContent && Math.abs(tops[i] - top) < 1) {
+                    olds[i].style.visibility = 'hidden';
+                    return false;
+                }
+            }
+            return true;
+        });
+        news.forEach(function (d) { d.style.opacity = 0; });
+        olds.forEach(function (d) { d.style.opacity = 1; });
+        to.getBoundingClientRect();                             // so that the changes below are animated
+        news.concat(olds).forEach(function (d) { d.style.transition = 'opacity ' + time + 'ms linear'; });
+        news.forEach(function (d) { d.style.opacity = 1; });
+        olds.forEach(function (d) { d.style.opacity = 0; });
+    }
+    setInterval(function () { if (running && !oldText) drawText(); }, 5000);
 
     var noticeTimer = 0;
     function notice(text, time) {
@@ -196,7 +232,7 @@ var Show = (function () {
         stopLoading(); clearTimeout(timer); clearTimeout(turnTimer);
         fading = false; wanted = 0; waiting = true; resumePath = '';
         before = drop(before); current = drop(current); ahead = drop(ahead); hold();
-        $('text').textContent = ''; $('empty').textContent = text; $('empty').hidden = false;
+        clearText(); $('empty').textContent = text; $('empty').hidden = false;
         if (!blank) { blank = true; saver(); }
     }
     function nothing() {
@@ -298,7 +334,7 @@ var Show = (function () {
     function stop() {
         running = false; stopLoading(); clearTimeout(timer); clearTimeout(turnTimer); wanted = 0; fading = false;
         before = drop(before); current = drop(current); ahead = drop(ahead); hold();
-        $('stage').textContent = ''; $('text').textContent = ''; $('offline').hidden = true; $('empty').hidden = true; blank = false;
+        $('stage').textContent = ''; clearText(); $('offline').hidden = true; $('empty').hidden = true; blank = false;
         saver();
     }
     /* The TV's screensaver stays off during the slideshow. After 5 minutes of pause it may come. The TV can forget this, so it is repeated. */
@@ -312,7 +348,7 @@ var Show = (function () {
     function cover(on) { covered = on; if (!fading) schedule(); saver(); }      // a menu is open
 
     return { open: open, stop: stop, photosChanged: photosChanged, orderChanged: orderChanged, lookChanged: lookChanged, choiceChanged: choiceChanged,
-             textChanged: drawText, turn: turn, next: advance, back: back, togglePause: togglePause, cover: cover, notice: notice,
+             textChanged: function () { drawText(); }, turn: turn, next: advance, back: back, togglePause: togglePause, cover: cover, notice: notice,
              running: function () { return running; },
-             info: function () { return { slide: current, position: order && order.position(), count: order ? order.count() : 0, skipped: skipped, choice: Filter.describe(chosen, day || Filter.today()) + (noted ? ' (' + noted + ')' : ''), fade: lastFade }; } };
+             info: function () { return { slide: current, fading: fading, position: order && order.position(), count: order ? order.count() : 0, skipped: skipped, choice: Filter.describe(chosen, day || Filter.today()) + (noted ? ' (' + noted + ')' : ''), fade: lastFade }; } };
 })();

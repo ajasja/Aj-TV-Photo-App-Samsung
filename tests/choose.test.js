@@ -20,6 +20,38 @@ test('choosing by date', async t => {
     await until(`Library.state().listed && Show.info().slide`); await steady();
     assert.equal(await shown(), '2018-01-08.gif');
 
+    // the text fades with the photo; a line that stays the same does not
+    await js(`window.fades = () => { const seen = d => { const c = getComputedStyle(d); return c.visibility === 'hidden' ? 0 : +c.opacity; };
+        return { photo: +getComputedStyle(Show.info().slide.el).opacity, boxes: [].map.call(document.querySelectorAll('.text'), b => [].map.call(b.children, d => [d.textContent, seen(d)])) }; }; 1`);
+    const fades = () => js(`fades()`);
+    /* Watches every frame inside the page, so a slow computer cannot hide the fade from the test. */
+    const halfway = async code => {
+        const seen = await js(`new Promise(ok => { const began = performance.now(), log = []; let frames = 0;
+            setTimeout(() => ok({ frames, log, visible: document.visibilityState, report: ajReport() }), 12000);
+            (function look() {
+                frames++;
+                const n = document.querySelectorAll('.slide').length, f = fades(), ms = Math.round(performance.now() - began), line = n + ' slides ' + Show.info().slide.entry.path;
+                if (!log.length || log[log.length - 1].line !== line) log.push({ ms, line });
+                if (n === 2 && f.photo > .25) return ok(f);
+                requestAnimationFrame(look);
+            })();
+            document.dispatchEvent(Object.assign(new Event('keydown', { bubbles: true, cancelable: true }), { keyCode: ${code} })); })`);
+        assert.ok(seen.boxes, 'no crossfade seen: ' + JSON.stringify(seen));
+        return seen;
+    };
+    await js(`Settings.values.folder = true; Settings.values.fadeTime = 2000; Show.textChanged(); 1`);
+    for (const [code, from, to] of [[39, '8 January 2018', '28 December 2018'], [37, '28 December 2018', '8 January 2018']]) {
+        const f = await halfway(code), [old, now] = f.boxes; if (code === 39) await shot('text-fade');
+        assert.deepEqual([old[0][0], now[0][0], old[1], now[1]], [from, to, ['album', 0], ['album', 1]]);
+        assert.ok(f.photo > .1 && f.photo < .9 && Math.abs(now[0][1] - f.photo) < .05 && Math.abs(old[0][1] + f.photo - 1) < .05, 'in step with the photo: ' + JSON.stringify(f));
+        await steady(); assert.deepEqual((await fades()).boxes, [[[to, 1], ['album', 1]]]);
+    }
+    await halfway(39); await js(`Settings.values.folder = false; Show.textChanged(); 1`);      // a setting changes during a fade
+    assert.deepEqual((await fades()).boxes, [[['28 December 2018', 1]]]); await steady();
+    await js(`Settings.values.transition = 'none'; 1`); await key(37); await until(`Show.info().slide.entry.path.endsWith('2018-01-08.gif')`);
+    assert.deepEqual((await fades()).boxes, [[['8 January 2018', 1]]], 'at once without a crossfade'); await steady();
+    await js(`Settings.values.transition = 'fade'; Settings.values.fadeTime = 500; 1`);
+
     // dates that are not set say what that means
     await key(10009); await pick('what');
     assert.equal(await sum(), 'All 6 photos');
@@ -62,7 +94,7 @@ test('choosing by date', async t => {
     assert.equal(await sum(), '28 December, from January 2019 onwards: 1 of 6 photos');
     assert.equal(await js(`document.getElementById('row-wide').textContent`), 'No photos from 28 December, showing 25 to 31 December');
     await key(10009); assert.equal(await notice(), 'No photos from 28 December, showing 25 to 31 December');
-    await key(10009); await steady(); assert.equal(await shown(), '2020-12-30.gif');
+    await key(10009); await until(`/2020-12-30/.test(Show.info().slide.entry.path)`, 'the only photo near this day'); await steady();
 
     // a new day; a restart keeps the choice
     await today('2026-06-01'); await until(`/2019-06-01/.test(Show.info().slide.entry.path)`, 'a new day'); await steady();

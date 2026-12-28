@@ -156,6 +156,7 @@ Otherwise Apps2Samsung may not be able to connect. Run `kill-server` only if you
 
 - The page is 1920 × 1080 with a pixel ratio of 1, also on a 4K TV (2020).
 - Chromium 69 does not apply a photo's EXIF rotation; newer browsers do. Test it with a small image at startup.
+- With the TV set to a language that uses decimal commas, `getComputedStyle` can return `"0,53"` for an opacity, so `+value` gives `NaN`. Replace the comma first.
 - The browser name in the user agent has no `Chrome/`: `… (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36`.
 - Read the model with `tizen.systeminfo.getCapability('http://tizen.org/system/model_name')`. `webapis.productinfo` needs an extra privilege.
 - `webapis` needs `<script src="$WEBAPIS/webapis/webapis.js"></script>`.

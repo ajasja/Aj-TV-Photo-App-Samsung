@@ -15,6 +15,7 @@ module.exports = async function (t, servicePort) {
     const smb = mockSmb(path.join(dir, 'share')), smbPort = await smb.listen();
     const service = spawn(process.execPath, [path.join(APP, 'service', 'service.js')], { env: { ...process.env, AJTV_PORT: servicePort, AJTV_STALL_MS: 1500 } });
     const browser = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--window-size=1920,1080',
+        '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion',
         '--user-data-dir=' + path.join(dir, 'profile'), 'about:blank']);
     t.after(async () => {
         try { await cdp('Browser.close'); } catch (e) {}
@@ -43,7 +44,9 @@ module.exports = async function (t, servicePort) {
         if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
         return r.result.value;
     };
-    const until = async (code, what) => { for (let i = 0; i < 150; i++) { if (await js(code)) return; await sleep(100); } assert.fail('waited too long: ' + (what || code) + ' | ' + await js('document.body.innerText')); };
+    /* The app waits for frames, so a browser that stops drawing looks like an app that hangs. */
+    const drawing = () => js(`new Promise(ok => { let n = 0; const go = () => { n++; requestAnimationFrame(go); }; requestAnimationFrame(go); setTimeout(() => ok(n + ' frames in 1 s, page ' + document.visibilityState), 1000); })`);
+    const until = async (code, what) => { for (let i = 0; i < 150; i++) { if (await js(code)) return; await sleep(100); } assert.fail('waited too long: ' + (what || code) + ' | ' + await drawing() + ' | ' + await js('document.body.innerText')); };
     const key = async (c, hold) => { await js(`document.dispatchEvent(Object.assign(new Event('keydown',{bubbles:true,cancelable:true}),{keyCode:${c}}))`); if (hold) await sleep(hold); await js(`document.dispatchEvent(Object.assign(new Event('keyup',{bubbles:true}),{keyCode:${c}}))`); };
     const shot = async name => { if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64')); };
     await cdp('Runtime.enable'); await cdp('Page.enable');
@@ -55,7 +58,7 @@ module.exports = async function (t, servicePort) {
     const pick = id => js(`document.getElementById('row-${id}').click()`);
     const value = id => js(`document.querySelector('#row-${id} .value').textContent`);
     const shown = () => js(`Show.info().slide && Show.info().slide.entry.path.split('/').pop()`);
-    const steady = () => until(`document.querySelectorAll('.slide').length === 1 && Show.info().slide`);
+    const steady = () => until(`document.querySelectorAll('.slide').length === 1 && Show.info().slide && !Show.info().fading`);
     const turn = async code => { const was = await shown(); await key(code); await until(`Show.info().slide.entry.path.split('/').pop() !== ${JSON.stringify(was)}`, 'another photo'); await steady(); };
     const texts = () => js(`[].map.call(document.querySelectorAll('#text div'), d => d.className + ':' + d.textContent)`);
     return { dir, smb, smbPort, errors, cdp, js, until, key, shot, message, set, pick, value, shown, steady, turn, texts, sleep };

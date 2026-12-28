@@ -1,6 +1,6 @@
 # AJ's TV Photos: specification
 
-Status: draft 8, 2026-12-28. The current version is 0.4.4: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
+Status: draft 8, 2026-12-28. The current version is 0.4.6: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
 
 **Starting in a new session?** Read "What is built", then section 10. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
 
@@ -8,7 +8,7 @@ AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung 
 
 Points marked **(verify)** are assumptions to test on a TV.
 
-## What is built (version 0.4.4)
+## What is built (version 0.4.6)
 
 | Area | Works now | Not built yet |
 |---|---|---|
@@ -166,6 +166,7 @@ Uncertain dates are used for sorting but never shown on screen.
 - Changing this setting takes effect at once, on the current and preloaded photos.
 - **The background stays still during slow zoom.** Only the photo moves. In **Whole photo** mode the photo starts slightly smaller and grows to full size, so none of it is cut off.
 - In a crossfade, each photo fades together with its own background.
+- The text fades with the photos, over the same time. A line that stays the same at the same place, such as the clock or the folder name, does not fade.
 - On-screen text moves by a few pixels every few minutes to protect the panel.
 
 ### 3.7 Instant start
@@ -235,11 +236,12 @@ A web app cannot open SMB connections itself. The package therefore includes a s
 - The service listens only on `127.0.0.1`, port 8137 (Tessel uses 8127).
 - Each request needs a random token, so other apps on the TV cannot read the photos. The web app makes the token and claims the service with it before sending any login. The service accepts only the first token after a start.
 - USB paths outside the drive mount folder are refused.
+- **Read only:** just before sending, `onlyReads` in `service.js` checks every SMB request. It lets through only signing in, listing, opening existing files with read access, reading and closing. The two-way pipe for the list of shares is allowed only on `IPC$`, which holds no files. USB files are opened only for reading. The app does not ask for Tizen's `filesystem.write` privilege. `tests/readonly.test.js` guards all of this.
 
 ### 5.2 Web app
 
 - Plain HTML, CSS and JavaScript that runs on Chromium 56 and later. No framework.
-- **Index:** path, size, modified time, date taken, date certainty, orientation and manual rotation, stored in IndexedDB. Manual rotation has a store of its own, so cleaning up the index never loses it.
+- **Index:** path, size, modified time, date taken and orientation, stored on the TV in IndexedDB (database `photos`, store `photos`), in the app's private storage. When the photo has no date inside, the date comes from the file name or the file's own date each time the app starts. Manual rotation has a store of its own (`turns`), so cleaning up the index never loses it.
 - **Scanning:** list folders first, then read only the first 128 KB of each new or changed file for its EXIF data. If that is not enough, read more. Two reads run at once, and they wait while a photo loads or fades in.
 - **Images:** each photo is scaled to the screen size right after decoding. The full-size version is released immediately.
 - **Layers:** each slide has two layers, a still background and the photo above it. Slow zoom changes only the photo layer. The crossfade changes the opacity of the whole slide.
@@ -414,7 +416,7 @@ An earlier test with generated photos gave 33 frames/s with subtle zoom and 50 w
 
 ```powershell
 python scripts/build.py
-tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js tests/changes.test.js tests/choose.test.js
+tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/readonly.test.js tests/app.test.js tests/changes.test.js tests/choose.test.js
 tools\node\node.exe scripts/tv.js 192.168.0.101 install
 tools\node\node.exe scripts/tv.js 192.168.0.101 debug
 tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
@@ -443,7 +445,7 @@ tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
 | `app/js/exif.js`, `dates.js` | EXIF data; dates from file names and dates as text |
 | `app/js/api.js`, `platform.js` | Requests to the service; everything only a TV has |
 | `app/service/service.js` | Background service: SMB client, USB, local web server |
-| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `app`, `changes` and `choose` (the whole page in headless Edge, opened by `page.js`) |
+| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `readonly` (nothing can change a photo), `app`, `changes` and `choose` (the whole page in headless Edge, opened by `page.js`) |
 
 **When adding features:**
 
@@ -495,4 +497,4 @@ These come from Tessel's code and comments unless noted.
 4. The user, who has to be at the TV, judges how it looks and tries the remote.
 5. Update "What is built", the measurements and this section, and replace any **(verify)** marks that are settled.
 
-**Suggested order:** USB, then Slovenian menus. The user decided against choosing by folder.
+**Future plans, not started:** 1. USB drives in the menus. 2. Menus in Slovenian, with a language setting. On 2026-12-28 the user postponed both, to test the app for a while first. Do not start them without asking. The user decided against choosing by folder.

@@ -357,9 +357,24 @@ SmbConnection.prototype._header = function (command, creditCharge) {
     return { buf: h, id: id };
 };
 
+/* The last gate before the network: only requests that cannot change anything on a share get through.
+ * Opening: an existing file or folder (disposition FILE_OPEN), read access only, no delete-on-close.
+ * The list of shares needs a two-way named pipe, which only exists on IPC$, where there are no files. */
+function onlyReads(command, body, share) {
+    var pipe = share === 'IPC$', access, options;
+    if (command === SMB2.CREATE) {
+        access = body.readUInt32LE(24); options = body.readUInt32LE(40);
+        return body.readUInt32LE(36) === 1 && (options === 0x01 || options === 0x40) &&
+               (access === 0x00100081 || (pipe && access === 0x0012019F));
+    }
+    if (command === SMB2.IOCTL) return pipe && body.readUInt32LE(4) === FSCTL_PIPE_TRANSCEIVE;
+    return [SMB2.NEGOTIATE, SMB2.SESSION_SETUP, SMB2.TREE_CONNECT, SMB2.CLOSE, SMB2.READ, SMB2.QUERY_DIRECTORY].indexOf(command) >= 0;
+}
+
 /* Send header+body, optionally signed, register the callback. */
 SmbConnection.prototype._send = function (command, body, creditCharge, cb) {
     if (this.dead) return cb(-1, null, null);
+    if (!onlyReads(command, body, this.share)) { log('SMB_REFUSED', 'not a read request: ' + command); return cb(-1, null, null); }
     var hdr = this._header(command, creditCharge);
     /* SESSION_SETUP requests are never signed: the server derives the session
      * key from the very NTLM message the request carries, so it has nothing to

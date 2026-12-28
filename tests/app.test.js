@@ -1,10 +1,15 @@
 /* The menus, orientation, order and text of the page. See page.js for the settings. */
 'use strict';
-const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
+const test = require('node:test'), assert = require('node:assert'), crypto = require('crypto'), fs = require('fs'), path = require('path');
 const openPage = require('./page.js');
 
 test('the page shows photos over SMB', async t => {
     const { dir, smb, smbPort, errors, cdp, js, until, key, shot, message, set, pick, value, shown, steady, turn, texts, sleep } = await openPage(t, 18210);
+    const files = () => fs.readdirSync(path.join(dir, 'share'), { recursive: true }).sort().map(f => {
+        const full = path.join(dir, 'share', f), st = fs.statSync(full);
+        return [f, st.size, st.mtimeMs, st.isFile() ? crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex') : ''];
+    });
+    const before = files(); assert.ok(before.length > 10);
     // the source: one field for share and folder, port hidden until asked for
     assert.equal(await js(`!!document.getElementById('row-port')`), false, 'the port is hidden');
     await set('host', '127.0.0.1'); await set('user', 'aj'); await set('pass', 'topsecret'); await set('location', 'photos\\nope');
@@ -60,7 +65,7 @@ test('the page shows photos over SMB', async t => {
     const t3 = await texts();
     assert.deepEqual(t3.slice(0, 2), ['date:8 January 2018, 18:44', 'folder:Počitnice š ž 🌞']);
     assert.match(t3[2], /^clock:\d\d:\d\d  ·  \d+ [A-Z][a-z]+ 20\d\d$/);
-    assert.equal(await js(`document.getElementById('text').className`), 'bottom-left large');
+    assert.equal(await js(`document.getElementById('text').className`), 'text bottom-left large');
     await pick('corner'); await pick('corner');                          // top right, next to the menu
     // the crossfade duration is an advanced setting, and only there with a crossfade
     assert.equal(await js(`!!document.getElementById('row-fadeTime')`), false, 'hidden until asked for');
@@ -93,6 +98,9 @@ test('the page shows photos over SMB', async t => {
     await until(`Library.state().listed`);
     assert.equal(await js(`Library.state().toRead`), 0, 'nothing is read again');
 
+    // turning a photo is only remembered on the TV; no file has changed in any way
+    await steady(); await key(38); await sleep(1500); assert.equal(await js(`Show.info().slide.entry.turn`), 1);
+    assert.deepEqual(files(), before, 'the same files, contents and times');
     assert.equal(smb.writes, 0);
     assert.deepEqual(errors, []);
 });
