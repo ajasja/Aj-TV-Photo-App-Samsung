@@ -1,11 +1,32 @@
 # AJ's TV Photos: specification
 
-Status: draft 6, 2026-12-28. Milestones 0 and 1 are done. Version 0.2.0 adds the menus, order, on-screen text, photo index and instant start. Not built yet: choosing what to show, rotating by hand, checking for new photos, USB in the menus, picking folders from a list, menus in Slovenian.
-**Starting in a new session?** Read section 10 first. It has the environment, what is already known and the first steps.
+Status: draft 7, 2026-12-28. The current version is 0.2.1: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
+
+**Starting in a new session?** Read "What is built", then section 10. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
 
 AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung TVs. It reads photos directly from an SMB share or a USB drive, in any folder structure.
 
 Points marked **(verify)** are assumptions to test on a TV.
+
+## What is built (version 0.2.1)
+
+| Area | Works now | Not built yet |
+|---|---|---|
+| **Photo source** (3.1) | SMB with password or guest login, one field for share and folder, Find shares, port and domain under Advanced settings, clear error messages, automatic retry | USB in the menus (the background service can already read USB), picking folders from a list, a separate Test connection |
+| **Selection** (3.2) | Everything under the start folder, any depth; hidden files skipped | What to show: folders, years and months, photo counts; Include subfolders on/off |
+| **Order** (3.3) | Shuffle, date and name, both directions; the position is remembered | |
+| **Rotation** (3.4) | All 8 EXIF values, startup check for browsers that rotate by themselves | Rotating by hand with Up and Down |
+| **New photos** (3.5) | Found when the app is opened or the source is reconnected | Checking while the app runs, Check now, Rebuild photo list, reacting to USB drives |
+| **Display** (3.6) | Everything in the table except the language setting | Choice of language, menus in Slovenian. Menus are English; dates follow the TV's language |
+| **Start** (3.7) | Slideshow starts by itself, before the scan ends | Starting from a saved photo list: folders are listed again at every start, only the dates are saved |
+| **Preloading** (3.8) | Previous, current and next photo are kept ready | Downloading the photo after the next one |
+| **Remote** (4) | OK, Play/Pause, Left, Right, Back, Info or hold OK | Up and Down do nothing during the slideshow |
+| **Settings** (6) | Photo source, Order, Display, Start, About | What to show, Updates, list of all skipped files, log |
+| **Screensaver** (5.2) | Switched off during the slideshow | Hidden video for OLED TVs |
+
+**Tried by the user on the TV:** sharp and upright photos, crossfade, slow zoom, and the Left, Right and OK buttons.
+
+**Not tested:** USB on a TV, guest login on a real server, 8 hours without a break, replacing a service that is still running from an older version, and any TV other than the test TV.
 
 ## 1. Target
 
@@ -122,12 +143,13 @@ Uncertain dates are used for sorting but never shown on screen.
 | Setting | Choices | Default |
 |---|---|---|
 | Time per photo | 5, 10, 15, 30, 60 s, 5 min | 10 s |
-| Transition | Crossfade, none | Crossfade, 1.5 s |
+| Transition | Crossfade, none | Crossfade |
+| Crossfade duration (under **Advanced settings**, only with crossfade) | 0.5, 1, 1.5, 2, 3, 5 s | 1.5 s |
 | Slow zoom and pan | Off, subtle, strong | Off |
 | Fit | Whole photo, fill screen | Whole photo |
 | Blurred background (whole photo only) | On, off | On |
 | Clock | Off, time, time and date | Off |
-| Photo date | Off, date, date and time | On |
+| Photo date | Off, date, date and time | Date |
 | Folder name | Off, on | Off |
 | Text position | Any corner | Bottom right |
 | Text size | Small, medium, large | Medium |
@@ -194,10 +216,16 @@ A web app cannot open SMB connections itself. The package therefore includes a s
 | Request | Result |
 |---|---|
 | `GET /ping` | Service version and state |
+| `POST /claim` | Tells a new service which token to accept |
 | `POST /connect` | Opens the SMB connection |
+| `POST /shares` | Shares on a server |
 | `GET /drives` | USB drives |
 | `GET /list?path=` | Name, folder or file, size, modified time |
 | `GET /file?path=` | File contents, with byte ranges |
+| `GET /logs` | The service's own log |
+| `POST /quit` | Ends the service, so a newer version can replace it |
+
+`/list` and `/file` also take `src=smb` or `src=usb`.
 
 - The service listens only on `127.0.0.1`, port 8137 (Tessel uses 8127).
 - Each request needs a random token, so other apps on the TV cannot read the photos. The web app makes the token and claims the service with it before sending any login. The service accepts only the first token after a start.
@@ -206,8 +234,8 @@ A web app cannot open SMB connections itself. The package therefore includes a s
 ### 5.2 Web app
 
 - Plain HTML, CSS and JavaScript that runs on Chromium 56 and later. No framework.
-- **Index:** path, size, modified time, date taken, date certainty, orientation and manual rotation, stored in IndexedDB.
-- **Scanning:** list folders first, then read only the first 128 KB of each new or changed file for its EXIF data. If that is not enough, read more. At most 3 reads run at once, and showing photos always goes first.
+- **Index:** path, size, modified time, date taken, date certainty, orientation and manual rotation, stored in IndexedDB. (Manual rotation is not stored yet.)
+- **Scanning:** list folders first, then read only the first 128 KB of each new or changed file for its EXIF data. If that is not enough, read more. Two reads run at once, and they wait while a photo loads or fades in.
 - **Images:** each photo is scaled to the screen size right after decoding. The full-size version is released immediately.
 - **Layers:** each slide has two layers, a still background and the photo above it. Slow zoom changes only the photo layer. The crossfade changes the opacity of the whole slide.
 - **Background:** the photo is reduced to a small canvas, about 480 × 270, then blurred and darkened once. The graphics chip stretches it to the screen. That takes about 0.5 MB, compared with 8 MB for a Full HD layer. No live CSS blur is used, because that is slow on TVs.
@@ -225,7 +253,7 @@ A web app cannot open SMB connections itself. The package therefore includes a s
 - **Package ID:** `AjTvPhotos`. Tizen's documentation requires exactly 10 letters or digits, and `AjTvPhotoApp` has 12. The full name is therefore used in the second part of the app ID.
 - **File:** `AjTvPhotoApp.wgt`, with `required_version` 4.0
 - Privileges: `internet`, `network.public`, `application.launch`, `mediastorage`, `externalstorage`, `filesystem.read` and `tv.inputdevice`. There is no `filesystem.write`.
-- A script on the PC builds the `.wgt`. Section 10.4 describes signing and installing. Tizen Studio is not needed.
+- A script on the PC builds the `.wgt`. The `samsung-TV` skill describes signing and installing. Tizen Studio is not needed.
 - Updates must be signed with the same certificate, otherwise the app has to be uninstalled first and its settings are lost.
 
 ### 5.4 Security and privacy
@@ -282,7 +310,11 @@ Speed figures are targets, not measurements.
 
 Order, date, rotation and selection logic also gets automated tests that run on the PC, with photo folders generated for the tests.
 
+**Checked so far** by automated tests on the PC: 4, 5, 6, 9 (on and off), 10 (a short outage), 13, 14 (no write request is ever sent) and most of 18. On the TV: test 2 with 1,607 photos, which were all listed in under 0.7 s, and the crossfade part of 15.
+
 ## 8. Milestones
+
+Milestones 0 and 1 are done, and so is most of 2, 3 and 4. "What is built" shows what is left.
 
 0. **Check the direct connection to the TV:** follow section 10.4, and choose how to install and debug.
 1. **Prove the risky parts on the TV:** a bare app that starts the service, connects over SMB with details typed into a simple form, and shows one large photo with background, crossfade and zoom. It also reports the Chromium and Node versions, the resolution and the memory use.
@@ -334,165 +366,85 @@ These values are for development and testing only. **Never build them into the a
 |---|---|
 | Test TV | 192.168.0.101, wired, Developer Mode on, Host PC IP 192.168.0.24 |
 | PC | Windows 11, 192.168.0.24 on Wi-Fi |
-| Test server | TrueNAS, `truenas.hpl.si` = 192.168.0.3, SMB on port 445, share `media`, user `guest` |
+| Test server | TrueNAS, `truenas.hpl.si` = 192.168.0.3, SMB on port 445, user `guest` with a password |
+| Test folder | `media/galerija/Slideshow`, 1,607 photos. The TV is already set up for it. |
 | Installer | Apps2Samsung 3.3.1, `C:\Program Files\Apps2Samsung\Apps2Samsung.exe`, logs in its `Logs` folder |
-| Certificate | Tizen certificate, accepted by this TV. It is in `%APPDATA%\Apps2Samsung\Certificate\Tizen - Public`, with a backup in `\\truenas.hpl.si\docs\config` |
+| Certificate | Tizen certificate, accepted by this TV, valid until 2027-12-27. It is in `%APPDATA%\Apps2Samsung\Certificate\Tizen - Public`, with a backup in `\\truenas.hpl.si\docs\config` |
 
 - IP addresses may change, so check them first.
-- Ask the user which folder to test with. The user types the SMB password on the TV. Do not put it in code, logs or this file.
-- `guest` can also write to the share, so tests must never write there. Use generated photos in a local folder for automated tests.
-- **Tools on the PC:** Git and Docker Desktop (normally stopped). Node.js, Tizen Studio and `sdb` were not found.
-- **Python:** plain `python` only opens the Microsoft Store. Use `%APPDATA%\uv\python\cpython-3.12.16-windows-x86_64-none\python.exe`.
-- Automated JavaScript tests can run in a browser page, or in Node through Docker. Ask before downloading or installing anything.
+- The user types the SMB password on the TV. Do not put it in code, logs or this file.
+- `guest` can also write to the share, so tests must never write there. Automated tests use generated photos in a local folder.
+- **Python:** `python` works in Git Bash. In PowerShell it may only open the Microsoft Store; then use `%APPDATA%\uv\python\cpython-3.12.16-windows-x86_64-none\python.exe`.
+- Ask before downloading or installing anything.
 
-### 10.3 What is already proven on the test TV
+**Tools in `tools/`** (not in Git; a fresh copy of the repository needs them again):
 
-- Sideloading with the Tizen certificate works, without a Samsung account.
-- A sideloaded web app that includes a background service, Tessel, installs and runs.
-- Apps2Samsung's debug connection works and can run JavaScript inside a running app.
+| Tool | Path | Source |
+|---|---|---|
+| Node.js 22.24.0 | `tools/node/node.exe` | `node-v22.24.0-win-x64.zip` from nodejs.org |
+| `sdb` 4.2.36 | `tools/sdb/data/tools/sdb.exe` | https://download.tizen.org/sdk/tizenstudio/official/binary/sdb_4.2.36_windows-64.zip |
+| Apps2Samsung CLI 3.3.1 | `tools/apps2samsung-cli/apps2samsung-cli.exe` | `Apps2Samsung.Cli-v3.3.1-win-x64.zip` from https://github.com/Apps2Samsung/Apps2Samsung/releases/tag/v3.3.1, SHA-256 `286fc1fcd3c82a3f39a0cff90c5699818300add981bbc44b77e2d1a04289b351` |
 
-**Measured on 2026-12-28** with generated photos passed directly to the app:
+### 10.3 Measured on the test TV
+
+All on 2026-12-28. The TV has Chromium 69.0.3497.106 and Node 4.4.3.
 
 | Item | Result |
 |---|---|
-| Web engine and Node | Chromium 69.0.3497.106, Node 4.4.3 |
 | Service start | 1.3 s |
-| All 8 orientation values | Correct |
-| 24-megapixel JPEG, decode and scale | 0.8 to 1.1 s |
+| Connection to the test server | SMB 2.1, signed |
+| Listing 1,607 photos | 0.7 s |
+| Reading their dates, first time only | 55 s, while the slideshow runs |
+| Photos without a certain date | 150 of 1,607 |
+| Sorting 1,607 photos | By date 21 ms, by name 69 ms |
+| Download | 6 to 8 MB/s |
+| Decode and scale | 0.4 to 1.2 s; 24 megapixels 0.8 to 1.1 s |
 | Blurred background | 20 ms |
-| Crossfade, no zoom | 55 frames/s, longest frame 51 ms |
-| Crossfade, subtle zoom | 33 frames/s, longest frame 106 ms |
-| Crossfade, strong zoom | 50 frames/s, longest frame 38 ms |
+| Crossfade from the server, no zoom | 48 to 50 frames/s, longest frame 38 ms |
+| Memory | Page 10 MB, service 22 MB |
 
-Each crossfade was measured once, so the differences between the zoom settings are not reliable yet.
+An earlier test with generated photos gave 33 frames/s with subtle zoom and 50 with strong zoom, each measured once. The user finds the zoom fine.
 
-**Confirmed by the user on 2026-12-28:** photos from the test server are sharp and upright, the crossfade is smooth, and Left, Right and OK work. The login was signed SMB 2.1. A folder with 1,607 photos is listed in under 0.7 s, and photos download at 6 to 8 MB/s while dates are read in the background.
-
-**Not confirmed yet:** USB access, and how smooth slow zoom looks.
-
-### 10.4 Direct connection to the TV with sdb
-
-`sdb` is Samsung's command-line tool for Tizen devices. [Zencast](https://github.com/crazynomad/zencast) describes installing with it: run `sdb connect <TV_IP>`, sign the package again with your own certificate, then run `sdb install`. If this works, Claude can build, install, start and debug the app without the user clicking through Apps2Samsung.
-
-Do this check first and write the results into the table at the end of this section.
-
-**Step 1: Prepare**
-
-1. The TV is on, and Developer Mode shows this PC's IP address as the Host PC IP.
-2. Close Apps2Samsung, so two programs do not use the TV's developer connection at once.
-3. Check the port. `TcpTestSucceeded` must be `True`:
+### 10.4 Building, testing and installing
 
 ```powershell
-Test-NetConnection 192.168.0.101 -Port 26101
+python scripts/build.py
+tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js
+tools\node\node.exe scripts/tv.js 192.168.0.101 install
+tools\node\node.exe scripts/tv.js 192.168.0.101 debug
+tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
 ```
 
-If it is `False`, make sure the TV is really on. If it is, hold the remote's power button until the Samsung logo appears, then try again.
+- **Version number:** raise it in `app/config.xml` for every install. The app replaces a running service only when the versions differ.
+- **Installing** takes a few seconds and keeps the settings and the password on the TV.
+- `ajReport()` returns the text of the details screen: photo, versions, connection, memory and crossfade speed. `ajReady()` tells whether the service runs.
+- **Screenshots** do not work on the TV. The tests can save them on the PC: set `SHOTS` to an existing folder.
+- **By hand:** the Apps2Samsung window can also install the `.wgt`. **Settings > Installing > Signing** must be set to **Tizen certificate**.
+- **Everything else** about `sdb`, signing, debugging and connection problems is in the `samsung-TV` skill, `.claude/skills/samsung-TV/SKILL.md`. A copy is installed in the user's own `~/.claude/skills`; change both together.
 
-**Step 2: Get `sdb`**
+### 10.5 Where things are in the code
 
-Look for an existing copy first with `Get-Command sdb`. Otherwise ask the user before downloading this official package. Nothing has to be installed, only unzipped:
-
-| | |
+| File | Contents |
 |---|---|
-| File | `sdb_4.2.36_windows-64.zip` |
-| Source | https://download.tizen.org/sdk/tizenstudio/official/binary/sdb_4.2.36_windows-64.zip |
-| Size | 1.9 MB (1,899,533 bytes) |
+| `app/js/settings.js` | All settings with their defaults; splitting the share and folder field |
+| `app/js/main.js` | Menu pages, connecting, remote buttons, details screen |
+| `app/js/menu.js` | Drawing menus and moving in them. A page is a list of rows; a setting row only needs a key and its values |
+| `app/js/show.js` | Slideshow: preloading, crossfade, text, pause, retry, remembering the position |
+| `app/js/order.js` | Which photo comes next. Shuffle sorts by a number made from a seed and the path, so only the seed and current photo are saved |
+| `app/js/library.js` | Finding photos, reading dates, IndexedDB |
+| `app/js/photo.js` | Turning a file into a slide: decoding, rotating, scaling, blurred background |
+| `app/js/exif.js`, `dates.js` | EXIF data; dates from file names and dates as text |
+| `app/js/api.js`, `platform.js` | Requests to the service; everything only a TV has |
+| `app/service/service.js` | Background service: SMB client, USB, local web server |
+| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `app` (the whole page in headless Edge) |
 
-Unzip it into its own folder, such as `C:\tmp\tools\sdb`, and find `sdb.exe` in it.
+**When adding features:**
 
-**Step 3: Connect**
-
-Run these in the folder that contains `sdb.exe`:
-
-```powershell
-.\sdb.exe version
-.\sdb.exe connect 192.168.0.101
-.\sdb.exe devices
-.\sdb.exe -s 192.168.0.101:26101 capability
-```
-
-It works when `devices` lists the TV as `device`, and `capability` shows `platform_version:5.5`.
-
-| Result | Likely cause |
-|---|---|
-| Connection refused | Developer Mode has not started. Restart the TV as in step 1. |
-| Connection times out | The TV is off, or its IP address changed |
-| `failed to connect to remote target` | The Host PC IP on the TV is not this PC's address |
-| Listed as `offline` or `unauthorized` | Run `.\sdb.exe disconnect`, then connect again. Check the TV for a message. |
-
-**Step 4: Check what the TV allows**
-
-A retail TV does not give a normal command line, only a few fixed commands. Try these with Tessel, which is already installed:
-
-```powershell
-.\sdb.exe -s 192.168.0.101:26101 shell 0 vd_applist
-.\sdb.exe -s 192.168.0.101:26101 shell 0 debug madebypatk.vlcweb
-```
-
-- The first should list the installed apps (verify).
-- The second restarts Tessel in debug mode and prints a port number. Apps2Samsung uses this same command. On TVs older than Tizen 4.0 it needs an extra number at the end.
-- Forward that port to the PC, using the number it printed:
-
-```powershell
-.\sdb.exe -s 192.168.0.101:26101 forward tcp:9222 tcp:PORT
-```
-
-Then open `http://127.0.0.1:9222/json`. It should list the app's page. Section 10.5 explains how to use it.
-
-**Step 5: Install a test app**
-
-`sdb` does not sign packages, so an unsigned `.wgt` will be refused. The Apps2Samsung command-line tool can sign with the existing certificate. Ask before downloading it:
-
-| | |
-|---|---|
-| File | `Apps2Samsung.Cli-v3.3.1-win-x64.zip` |
-| Source | https://github.com/Apps2Samsung/Apps2Samsung/releases/tag/v3.3.1 |
-| Size | 35.8 MB (35,829,388 bytes) |
-| SHA-256 | `286fc1fcd3c82a3f39a0cff90c5699818300add981bbc44b77e2d1a04289b351` |
-
-Sign with it, then install with `sdb`:
-
-```powershell
-apps2samsung-cli sign AjTvPhotoApp.wgt -o AjTvPhotoApp-signed.wgt --tv 192.168.0.101
-.\sdb.exe -s 192.168.0.101:26101 install AjTvPhotoApp-signed.wgt
-```
-
-Or let the same tool sign, install and start it in one step, without `sdb`:
-
-```powershell
-apps2samsung-cli install AjTvPhotoApp.wgt --tv 192.168.0.101 --launch
-```
-
-By default it uses the desktop app's certificate folder and its **Tizen certificate** setting. Use a very small "hello" app for this test, and only install apps the user has agreed to.
-
-**Step 6: Record the results**
-
-| Check | Result |
-|---|---|
-| `sdb` connects | Yes, Tizen 5.5 |
-| App list works | Yes |
-| Debug mode and port forwarding work | Yes, but only after stopping the app with `shell 0 was_kill <app ID>`. Otherwise the command prints nothing. Screenshots do not work. |
-| Signing with the command-line tool works | Yes, as part of the one-step install |
-| `sdb install` works | Not tested |
-| One-step install works | Yes, with `--tizen-cert`; about 3 s |
-
-**Choose the method:** use the one-step install for building and `sdb` for debugging if both work. If neither does, use the Apps2Samsung window as described below. Run `.\sdb.exe disconnect` when finished, so Apps2Samsung can connect again.
-
-### 10.5 Building, installing and debugging
-
-**Build:** a `.wgt` is a ZIP file with `config.xml`, `index.html` and `icon.png` at the top level. The build script only has to zip the files. Signing happens afterwards.
-
-**Install with the Apps2Samsung window (already works):**
-1. Choose the user's own `.wgt` file and install it on the TV.
-2. If it asks to sign in to Samsung, check that **Settings > Installing > Signing** is set to **Tizen certificate**.
-
-**Debug:**
-1. Start debug mode with `sdb` as in 10.4. Or in Apps2Samsung, open **On the TV**, select the app and choose the debug option. The app restarts.
-2. `http://127.0.0.1:9222/json` on the PC then lists the app's page.
-3. Connect to `ws://127.0.0.1:9222/devtools/page/<id>` and send `Runtime.evaluate`. PowerShell's `ClientWebSocket` can do this.
-4. The connection ends when the app closes, or when the Apps2Samsung debug window closes if that was used.
-
-The debug connection shows the web app but not the background service. The service therefore needs its own log, for example `GET /logs`, which the web app can read.
+- All code on the TV must run in Chromium 56 and be ES5. The service must run in Node 4.4.3.
+- A new setting needs a default in `settings.js` and a row in `main.js`. A saved value of a different type falls back to the default.
+- The menu does not scroll. The Display page with everything shown has 12 rows and just fits on the screen, so further rows need scrolling or a new page.
+- `library.js` always uses `src: 'smb'`. USB needs that, and the source name built in `main.js`, to become a choice.
+- Manual rotation can be stored with the photo in IndexedDB, and has to be added to the EXIF orientation in `photo.js`.
 
 ### 10.6 Tessel source to build on
 
@@ -529,11 +481,12 @@ These come from Tessel's code and comments unless noted.
 - **Rotation:** the test TV ignores the EXIF tag (confirmed). Newer browsers apply it, hence the startup check in 3.4.
 - **Apps2Samsung 3.3.1** crashes when it creates a *new* Tizen certificate. The existing one is reused, so leave **Always create a new certificate** off.
 
-### 10.8 First steps
+### 10.8 First steps in a new session
 
-1. Do the connection check in 10.4 and record the results.
-2. Work in this repository. `README.md` has the build, test and install commands.
-3. Fetch the Tessel version above, keep its MIT licence, and cut the service down as described in 10.6. (Done.)
-4. Build milestone 1 from section 8, and test the web part in a browser on the PC first.
-5. Install it with the user, who has to be at the TV to type the password and judge how it looks.
-6. Write the measured versions, resolution and speeds back into this file, replacing the **(verify)** marks.
+1. Read "What is built" and agree with the user on the next feature.
+2. Build it, add tests, and run all tests on the PC.
+3. Raise the version, install it on the TV and check it through the debug connection. Close the connection afterwards.
+4. The user, who has to be at the TV, judges how it looks and tries the remote.
+5. Update "What is built", the measurements and this section, and replace any **(verify)** marks that are settled.
+
+**Suggested order:** rotating by hand and checking for new photos, then years and months, then USB, then Slovenian menus.

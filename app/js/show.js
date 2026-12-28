@@ -1,7 +1,7 @@
 /* The slideshow: loads photos ahead, fades between them and shows the text. */
 var Show = (function () {
     'use strict';
-    var FADE = 1500, SAVER_AFTER = 300000;
+    var SAVER_AFTER = 300000;
     var s = Settings.values, $ = function (id) { return document.getElementById(id); };
     var order = null, source = '', running = false, waiting = true, resumePath = '', began = 0;
     var before = null, current = null, ahead = null;       // at most three slides are kept
@@ -71,7 +71,7 @@ var Show = (function () {
     }
     /* Puts a slide on the screen. backwards: the old slide becomes the next one. inPlace: the same photo, drawn anew. */
     function show(slide, backwards, inPlace) {
-        var old = current, frames = [], fade = inPlace || s.transition === 'none' ? 0 : old ? FADE : 400;
+        var old = current, frames = [], fade = inPlace || s.transition === 'none' ? 0 : old ? s.fadeTime : 400;
         current = slide; fading = true; hold();
         if (!inPlace) { order.moveTo(slide.entry); savePosition(); }
         slide.el.style.transition = slide.photo.style.transition = 'none';
@@ -80,7 +80,7 @@ var Show = (function () {
         $('stage').appendChild(slide.el);
         slide.el.getBoundingClientRect();                       // so that the changes below are animated
         if (fade) slide.el.style.transition = 'opacity ' + fade + 'ms linear';
-        slide.photo.style.transition = 'transform ' + (s.time * 1000 + FADE) + 'ms linear';
+        slide.photo.style.transition = 'transform ' + (s.time * 1000 + fade) + 'ms linear';
         slide.el.style.opacity = 1;
         slide.photo.style.transform = 'scale(' + slide.to + ')';
         setTimeout(drawText, fade / 2);

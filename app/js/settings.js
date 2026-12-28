@@ -4,7 +4,7 @@ var Settings = (function () {
     var DEFAULTS = {
         host: '', location: '', guest: false, user: '', pass: '', advanced: false, port: '445', domain: '',
         order: 'shuffle', newestFirst: false, reverseName: false,
-        time: 10, transition: 'fade', zoom: 'off', fit: 'whole', blur: true,
+        time: 10, transition: 'fade', advancedDisplay: false, fadeTime: 1500, zoom: 'off', fit: 'whole', blur: true,
         clock: 'off', photoDate: 'date', folder: false, corner: 'bottom-right', textSize: 'medium', autoStart: true
     };
     var values = {};

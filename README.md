@@ -2,7 +2,7 @@
 
 A photo slideshow app for Samsung TVs from 2018 or later. It reads photos directly from an SMB share or a USB drive, and never writes to either.
 
-**Status:** version 0.2.0. It plays all photos under a folder on an SMB share, shuffled or sorted by date or name, with optional date, folder name and clock. USB drives are not in the menus yet. [TV-Photo-app.md](TV-Photo-app.md) is the full specification.
+**Status:** version 0.2.1. It plays all photos under a folder on an SMB share, shuffled or sorted by date or name, with optional date, folder name and clock. USB drives are not in the menus yet. [TV-Photo-app.md](TV-Photo-app.md) is the full specification.
 
 ## Folders
 
@@ -11,6 +11,7 @@ A photo slideshow app for Samsung TVs from 2018 or later. It reads photos direct
 | `app/` | Everything that goes into the package: web app, background service, licences |
 | `scripts/` | Build script, and a helper that installs and debugs on a TV |
 | `tests/` | Automated tests, with a small SMB server and generated photos |
+| `.claude/skills/` | Instructions for Claude Code: connecting to a Samsung TV |
 | `tools/` | Downloaded tools, not in Git: Node.js in `node/`, `sdb/` and `apps2samsung-cli/` |
 
 ## Build, test and install
@@ -23,7 +24,7 @@ tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.t
 tools\node\node.exe scripts/tv.js <TV IP> install
 ```
 
-The TV must be in Developer Mode, with this PC's address as its Host PC IP. Close the Apps2Samsung window first. Section 10.4 of the specification says where to get the tools.
+The TV must be in Developer Mode, with this PC's address as its Host PC IP. Close the Apps2Samsung window first. Section 10.2 of the specification says where to get the tools, and the [samsung-TV skill](.claude/skills/samsung-TV/SKILL.md) covers debugging and connection problems.
 
 ## Licence
 

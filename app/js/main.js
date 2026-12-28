@@ -50,7 +50,7 @@
         var hasText = s.clock !== 'off' || s.photoDate !== 'off' || s.folder;
         return [
             { id: 'time', label: 'Time per photo', key: 'time', values: [[5, '5 s'], [10, '10 s'], [15, '15 s'], [30, '30 s'], [60, '1 minute'], [300, '5 minutes']] },
-            { id: 'transition', label: 'Transition', key: 'transition', values: [['fade', 'Crossfade'], ['none', 'None']] },
+            { id: 'transition', label: 'Transition', key: 'transition', values: [['fade', 'Crossfade'], ['none', 'None']], change: Menu.draw },
             { id: 'zoom', label: 'Slow zoom', key: 'zoom', values: [['off', 'Off'], ['subtle', 'Subtle'], ['strong', 'Strong']], change: look },
             { id: 'fit', label: 'Fit', key: 'fit', values: [['whole', 'Whole photo'], ['fill', 'Fill screen']], change: look },
             s.fit === 'whole' && { id: 'blur', label: 'Blurred background', key: 'blur', values: ONOFF, change: look },
@@ -58,7 +58,9 @@
             { id: 'photoDate', label: 'Photo date', key: 'photoDate', values: [['off', 'Off'], ['date', 'Date'], ['datetime', 'Date and time']], change: text },
             { id: 'folder', label: 'Folder name', key: 'folder', values: ONOFF, change: text },
             hasText && { id: 'corner', label: 'Text position', key: 'corner', values: [['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['top-left', 'Top left'], ['top-right', 'Top right']], change: text },
-            hasText && { id: 'textSize', label: 'Text size', key: 'textSize', values: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], change: text }
+            hasText && { id: 'textSize', label: 'Text size', key: 'textSize', values: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], change: text },
+            { id: 'advancedDisplay', label: 'Advanced settings', key: 'advancedDisplay', values: [[false, 'Hidden'], [true, 'Shown']], change: Menu.draw },
+            s.advancedDisplay && s.transition === 'fade' && { id: 'fadeTime', label: 'Crossfade duration', key: 'fadeTime', values: [[500, '0.5 s'], [1000, '1 s'], [1500, '1.5 s'], [2000, '2 s'], [3000, '3 s'], [5000, '5 s']] }
         ];
     } };
     var aboutPage = { title: 'About', rows: function () {

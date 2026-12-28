@@ -116,7 +116,13 @@ test('the page shows photos over SMB', async t => {
     assert.match(t3[2], /^clock:\d\d:\d\d  ·  \d+ [A-Z][a-z]+ 20\d\d$/);
     assert.equal(await js(`document.getElementById('text').className`), 'bottom-left large');
     await pick('corner'); await pick('corner');                          // top right, next to the menu
+    // the crossfade duration is an advanced setting, and only there with a crossfade
+    assert.equal(await js(`!!document.getElementById('row-fadeTime')`), false, 'hidden until asked for');
+    await pick('advancedDisplay'); assert.equal(await value('fadeTime'), '1.5 s');
     await shot('display');
+    assert.ok(await js(`document.querySelector('#menu .message').getBoundingClientRect().bottom <= 1080`), 'the longest menu fits the screen');
+    await pick('transition'); assert.equal(await js(`!!document.getElementById('row-fadeTime')`), false, 'no duration without a crossfade');
+    await pick('transition'); await pick('fadeTime'); await pick('fadeTime'); assert.equal(await value('fadeTime'), '3 s');
     // fit, background and zoom are drawn again at once
     assert.equal(await js(`!!document.querySelector('.slide .back')`), true);
     await pick('blur'); await until(`!document.querySelector('.slide .back')`, 'blur off');
@@ -126,7 +132,9 @@ test('the page shows photos over SMB', async t => {
     await pick('order'); await pick('order'); assert.equal(await value('order'), 'Shuffle');
     await key(10009); await key(10009);
     assert.equal(await js(`Menu.isOpen()`), false, 'Back leaves the menu');
+    await steady(); const fadeStart = Date.now();
     await turn(39);
+    assert.ok(Date.now() - fadeStart >= 2900, 'the crossfade takes 3 s'); await js(`Settings.values.fadeTime = 1500; 1`);
     assert.equal((await texts()).filter(x => /^date/.test(x)).length, /24/.test(await shown()) ? 1 : 0, 'no date for photos that have none');
 
     // the dates are read once and kept; the app continues at the same photo

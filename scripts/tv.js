@@ -1,4 +1,4 @@
-/* Talks to the app on a TV in Developer Mode. Needs sdb and apps2samsung-cli in tools/ (see TV-Photo-app.md, 10.4).
+/* Talks to the app on a TV in Developer Mode. Needs sdb and apps2samsung-cli in tools/ (see TV-Photo-app.md, 10.2).
  *
  *   node scripts/tv.js <TV IP> install         signs build/AjTvPhotoApp.wgt with the Tizen certificate and installs it
  *   node scripts/tv.js <TV IP> debug           restarts the app in debug mode; needed before eval
