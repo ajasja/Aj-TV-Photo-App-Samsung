@@ -36,9 +36,10 @@ var Photo = (function () {
         return c;
     }
 
-    /* options: { zoom, blur }. cb(error, slide), slide = { el, photo, info, times } */
+    /* options: { zoom, blur, fill }. cb(error, slide), slide = { el, photo, info, times, entry, from, to }.
+     * from and to are the sizes for the slow zoom. Returns a function that cancels. */
     function load(entry, options, cb) {
-        var t0 = now(), times = {}, dead = false, request, address = '';
+        var t0 = now(), times = {}, dead = false, request = null, address = '';
         function done(err, slide) {
             if (dead) return;
             dead = true;
@@ -74,11 +75,14 @@ var Photo = (function () {
                     var o = rotates ? 1 : info.orientation, turned = o > 4;
                     var pw = turned ? info.height : info.width, ph = turned ? info.width : info.height;
                     var sw = window.innerWidth, sh = window.innerHeight, dpr = window.devicePixelRatio || 1;
-                    var k = Math.min(sw / pw, sh / ph), w = Math.round(pw * k), h = Math.round(ph * k);
+                    var k = Math[options.fill ? 'max' : 'min'](sw / pw, sh / ph);
+                    var fw = Math.round(pw * k), fh = Math.round(ph * k), w = Math.min(fw, sw), h = Math.min(fh, sh);
                     var c = canvas(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr))), g = c.getContext('2d');
                     g.imageSmoothingQuality = 'high';
-                    g.setTransform.apply(g, matrix(o, c.width, c.height));
-                    g.drawImage(img, 0, 0, turned ? c.height : c.width, turned ? c.width : c.height);
+                    var dw = Math.max(1, Math.round(fw * dpr)), dh = Math.max(1, Math.round(fh * dpr)), m = matrix(o, dw, dh);
+                    m[4] -= (dw - c.width) / 2; m[5] -= (dh - c.height) / 2;      // fill: the middle of the photo
+                    g.setTransform.apply(g, m);
+                    g.drawImage(img, 0, 0, turned ? dh : dw, turned ? dw : dh);
                     g.getImageData(0, 0, 1, 1);         // waits for the drawing, so the time below is real
                     times.decode = now() - t1;
                     var t2 = now(), el = document.createElement('div');
@@ -92,12 +96,14 @@ var Photo = (function () {
                     times.background = now() - t2;
                     c.className = 'photo';
                     c.style.cssText = 'width:' + w + 'px;height:' + h + 'px;left:' + (sw - w) / 2 + 'px;top:' + (sh - h) / 2 + 'px;';
-                    c.style.transform = 'scale(' + ZOOM[options.zoom] + ')';
                     el.appendChild(c);
-                    return { el: el, photo: c, info: info, times: times, entry: entry };
+                    /* A whole photo grows to its full size, so nothing is cut off. A filling one starts there. */
+                    var z = ZOOM[options.zoom];
+                    return { el: el, photo: c, info: info, times: times, entry: entry, from: options.fill ? 1 : z, to: options.fill ? 1 / z : 1 };
                 }
             });
         });
+        return function () { if (!dead && request) request.abort(); dead = true; clearTimeout(timer); };
     }
     return { load: load, matrix: matrix, checkRotation: checkRotation };
 })();

@@ -58,13 +58,19 @@ var Api = (function () {
             }, 1500);
         })();
     }
-    /* A whole file, as an ArrayBuffer. Returns the request, so it can be aborted. */
-    function file(src, path, cb) {
+    /* A whole file, or its first `bytes`, as an ArrayBuffer. Returns the request, so it can be aborted. */
+    function file(src, path, cb, bytes) {
         var x = new XMLHttpRequest();
         x.open('GET', url('/file', { src: src, path: path }));
+        if (bytes) x.setRequestHeader('Range', 'bytes=0-' + (bytes - 1));
         x.responseType = 'arraybuffer';
         x.timeout = 15000;
-        x.onload = function () { if (x.status === 200) cb(null, x.response); else cb(problem('file', 'could not read the file')); };
+        x.onload = function () { 
+            if (x.status === 200 || x.status === 206) return cb(null, x.response);
+            var r = {};
+            try { r = JSON.parse(String.fromCharCode.apply(null, new Uint8Array(x.response))); } catch (e) {}
+            cb(problem(r.kind || 'file', r.error || 'could not read the file'));
+        };
         x.onerror = function () { cb(problem('service', 'reading was interrupted')); };
         x.ontimeout = function () { cb(problem('file', 'took more than 15 seconds')); };
         x.send();

@@ -2,7 +2,7 @@
 
 A photo slideshow app for Samsung TVs from 2018 or later. It reads photos directly from an SMB share or a USB drive, and never writes to either.
 
-**Status:** milestone 1, a test version. It connects to an SMB share, shows the photos it finds and measures how the TV copes. [TV-Photo-app.md](TV-Photo-app.md) is the full specification.
+**Status:** version 0.2.0. It plays all photos under a folder on an SMB share, shuffled or sorted by date or name, with optional date, folder name and clock. USB drives are not in the menus yet. [TV-Photo-app.md](TV-Photo-app.md) is the full specification.
 
 ## Folders
 
@@ -19,7 +19,7 @@ Python 3 builds the package. The tests also need Pillow, NumPy, and Edge or Chro
 
 ```powershell
 python scripts/build.py
-tools\node\node.exe --test tests/service.test.js tests/app.test.js
+tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js
 tools\node\node.exe scripts/tv.js <TV IP> install
 ```
 

@@ -13,7 +13,7 @@ test('the page shows photos over SMB', async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ajtv-app-'));
     execFileSync(process.env.PYTHON || 'python', [path.join(__dirname, 'make_photos.py'), path.join(dir, 'share')]);
     const smb = mockSmb(path.join(dir, 'share')), smbPort = await smb.listen();
-    const service = spawn(process.execPath, [path.join(APP, 'service', 'service.js')], { env: { ...process.env, AJTV_PORT: 18210 } });
+    const service = spawn(process.execPath, [path.join(APP, 'service', 'service.js')], { env: { ...process.env, AJTV_PORT: 18210, AJTV_STALL_MS: 1500 } });
     const browser = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--window-size=1920,1080',
         '--user-data-dir=' + path.join(dir, 'profile'), 'about:blank']);
     t.after(async () => {
@@ -49,17 +49,26 @@ test('the page shows photos over SMB', async t => {
     await cdp('Runtime.enable'); await cdp('Page.enable');
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     await cdp('Page.navigate', { url: pathToFileURL(path.join(APP, 'index.html')).href + '?port=18210' });
-    await until(`document.getElementById('message') && document.getElementById('message').textContent === 'Ready.'`, 'service');
+    await until(`window.ajReady && ajReady()`, 'service');
+    const message = `document.querySelector('#menu .message').textContent`;
+    const set = (id, v) => js(`(() => { const i = document.querySelector('#row-${id} input'); i.value = ${JSON.stringify(v)}; i.oninput(); })()`);
+    const pick = id => js(`document.getElementById('row-${id}').click()`);
+    const value = id => js(`document.querySelector('#row-${id} .value').textContent`);
+    const shown = () => js(`Show.info().slide && Show.info().slide.entry.path.split('/').pop()`);
+    const steady = () => until(`document.querySelectorAll('.slide').length === 1 && Show.info().slide`);
+    const turn = async code => { const was = await shown(); await key(code); await until(`Show.info().slide.entry.path.split('/').pop() !== ${JSON.stringify(was)}`, 'another photo'); await steady(); };
+    const texts = () => js(`[].map.call(document.querySelectorAll('#text div'), d => d.className + ':' + d.textContent)`);
 
-    // the form, with the remote only
-    await js(`(${function (port) {
-        const set = (id, v) => { const i = document.querySelector('#row-' + id + ' input'); i.value = v; i.oninput(); };
-        set('host', '127.0.0.1'); set('port', String(port)); set('share', 'photos'); set('user', 'aj'); set('pass', 'topsecret'); set('path', 'nope');
-    }})(${smbPort})`);
-    await shot('form');
-    await key(38);                                                      // up from the first row is the last one: Connect
+    // the source: one field for share and folder, port hidden until asked for
+    assert.equal(await js(`!!document.getElementById('row-port')`), false, 'the port is hidden');
+    await set('host', '127.0.0.1'); await set('user', 'aj'); await set('pass', 'topsecret'); await set('location', 'photos\\nope');
+    await pick('advanced');
+    await set('port', String(smbPort));
+    await shot('source');
+    await key(40); await key(40); await key(40);                        // advanced, port, domain, connect
+    assert.equal(await js(`document.querySelector('.row.sel').id`), 'row-connect');
     await key(13);
-    await until(`/^Folder not found/.test(document.getElementById('message').textContent)`);
+    await until(`/^Folder not found/.test(${message})`);
 
     // orientation: what the browser rotates itself, and what the app has to do on older TVs
     const upright = `function (c) { const g = c.getContext('2d'), p = (x, y) => { const d = g.getImageData(c.width * x, c.height * y, 1, 1).data; return d[0] > 150 ? 'r' : d[1] > 150 ? 'g' : d[2] > 150 ? 'b' : '?'; };
@@ -73,34 +82,70 @@ test('the page shows photos over SMB', async t => {
         assert.equal(byHand, 'rgbb', 'matrix for orientation ' + o);
     }
 
-    // the slideshow
-    await js(`(() => { const i = document.querySelector('#row-path input'); i.value = 'show'; i.oninput(); })()`);
-    await key(13);
+    // by name, with damaged files in between
+    await js(`Settings.values.order = 'name'; 1`);
+    await set('location', '/photos\\show/');
+    await pick('connect');
     await until(`document.querySelector('.slide .photo')`, 'first photo');
-    const order = [];
-    for (let i = 0; i < 6; i++) {
-        await until(`document.querySelectorAll('.slide').length === 1`);
-        await key(457); await sleep(300);
-        order.push((await js('ajReport()')).split('\n')[9]);
-        if (i === 0) await shot('report');
-        await key(457);
-        if (/portrait/.test(order[i])) await shot('portrait');
-        await key(39);
-        await sleep(300);
+    const seen = [];
+    for (let i = 0; i < 7; i++) {
+        await steady(); seen.push(await shown());
+        if (/portrait/.test(seen[i])) await shot('portrait');
+        await turn(39);
     }
-    const names = order.map(l => l.split('/').pop().replace(/ {2}\(.*/, ''));
-    assert.deepEqual([...new Set(names)].sort(), ['24 megapixels.jpg', 'first.gif', 'full.png', 'old.bmp', 'portrait & 100%.jpg', 'small.webp'].sort());
+    const names = ['24 megapixels.jpg', 'first.gif', 'full.png', 'old.bmp', 'portrait & 100%.jpg', 'small.webp'];
+    assert.deepEqual(seen, names.concat(names[0]), 'by name, and around again');
+    await steady();
     const report = await js('ajReport()');
     console.log(report);
-    assert.match(report, /of 8\)/, '8 files: the empty one and the @eaDir thumbnail are left out');
-    assert.match(report, /Skipped [1-9]/, 'the damaged files are counted');
+    assert.match(report, /Skipped 2/, 'the damaged files are counted');
+    await turn(37); assert.equal(await shown(), names[0], 'left goes back');
     await key(13); assert.equal(await js(`document.getElementById('notice').textContent`), 'Paused');
     await key(13); assert.equal(await js(`document.getElementById('notice').textContent`), 'Playing');
     await key(13, 900); assert.equal(await js(`document.getElementById('report').hidden`), false, 'holding OK opens the details');
-    await key(10009); await sleep(300);
-    assert.equal(await js(`document.getElementById('setup').hidden || document.querySelectorAll('.slide').length`), 0, 'Back returns to the form');
-    await key(13);
-    await until(`document.querySelector('.slide .photo')`, 'the slideshow starts a second time');
+    await key(10009); assert.equal(await js(`document.getElementById('report').hidden`), true);
+
+    // text on the screen: only certain dates
+    await sleep(300);
+    assert.deepEqual(await texts(), ['date:8 January 2018']);
+    await key(10009); await pick('display');
+    await key(40); assert.equal(await js(`document.querySelector('.row.sel').id`), 'row-transition');
+    await pick('photoDate'); await pick('folder'); await pick('clock'); await pick('clock'); await pick('corner'); await pick('textSize');
+    const t3 = await texts();
+    assert.deepEqual(t3.slice(0, 2), ['date:8 January 2018, 18:44', 'folder:Počitnice š ž 🌞']);
+    assert.match(t3[2], /^clock:\d\d:\d\d  ·  \d+ [A-Z][a-z]+ 20\d\d$/);
+    assert.equal(await js(`document.getElementById('text').className`), 'bottom-left large');
+    await pick('corner'); await pick('corner');                          // top right, next to the menu
+    await shot('display');
+    // fit, background and zoom are drawn again at once
+    assert.equal(await js(`!!document.querySelector('.slide .back')`), true);
+    await pick('blur'); await until(`!document.querySelector('.slide .back')`, 'blur off');
+    await pick('fit'); await until(`document.querySelector('.slide .photo').width === 1920 && document.querySelector('.slide .photo').height === 1080`, 'fill');
+    await key(37); assert.equal(await value('fit'), 'Whole photo', 'left changes a value too');
+    await key(10009);
+    await pick('order'); await pick('order'); assert.equal(await value('order'), 'Shuffle');
+    await key(10009); await key(10009);
+    assert.equal(await js(`Menu.isOpen()`), false, 'Back leaves the menu');
+    await turn(39);
+    assert.equal((await texts()).filter(x => /^date/.test(x)).length, /24/.test(await shown()) ? 1 : 0, 'no date for photos that have none');
+
+    // the dates are read once and kept; the app continues at the same photo
+    await until(`Library.state().listed && Library.state().read === Library.state().toRead`);
+    await sleep(300);
+    const last = await shown();
+    await cdp('Page.reload'); await sleep(500);
+    await until(`window.Show && Show.info().slide`, 'starts by itself');
+    assert.equal(await shown(), last, 'continues where it was');
+    await until(`Library.state().listed`);
+    assert.equal(await js(`Library.state().toRead`), 0, 'nothing is read again');
+
+    // the server goes away for a moment
+    smb.frozen = true; smb.cut();
+    for (let i = 0; i < 6 && await js(`document.getElementById('offline').hidden`); i++) { await key(39); await sleep(3000); }
+    assert.equal(await js(`document.getElementById('offline').hidden`), false, 'says that the source is gone');
+    assert.ok(await shown(), 'the photo stays on the screen');
+    smb.frozen = false;
+    await until(`document.getElementById('offline').hidden`, 'continues by itself');
     assert.equal(smb.writes, 0);
     assert.deepEqual(errors, []);
 });

@@ -54,11 +54,12 @@ var Platform = (function () {
             a.setScreenSaver(on ? s.SCREEN_SAVER_ON : s.SCREEN_SAVER_OFF, function () {}, function (e) { note('screensaver: ' + e.message); });
         } catch (e) {}
     }
+    function language() { return /^sl/i.test(navigator.language || '') ? 'sl' : 'en'; }
     function exit() { try { tizen.application.getCurrentApplication().exit(); } catch (e) {} }
     function tvModel() { return String(capability('http://tizen.org/system/model_name') || ''); }
     /* Older TVs write the version without the word Chrome: "69.0.3497.106/5.5 TV Safari" */
     function browserVersion() { return (/(?:Chrome\/|\) )(\d+\.[\d.]+)/.exec(navigator.userAgent) || [])[1] || '?'; }
 
     return { VERSION: VERSION, notes: notes, onTv: onTv, tizenVersion: tizenVersion, startService: startService,
-             registerKeys: registerKeys, screenSaver: screenSaver, exit: exit, tvModel: tvModel, browserVersion: browserVersion };
+             registerKeys: registerKeys, screenSaver: screenSaver, exit: exit, language: language, tvModel: tvModel, browserVersion: browserVersion };
 })();

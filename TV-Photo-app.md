@@ -1,6 +1,6 @@
 # AJ's TV Photos: specification
 
-Status: draft 5, 2026-12-28. Milestone 0 is done. Milestone 1 is built and runs on the test TV; SMB with a real login and a look at the picture are still to do.
+Status: draft 6, 2026-12-28. Milestones 0 and 1 are done. Version 0.2.0 adds the menus, order, on-screen text, photo index and instant start. Not built yet: choosing what to show, rotating by hand, checking for new photos, USB in the menus, picking folders from a list, menus in Slovenian.
 **Starting in a new session?** Read section 10 first. It has the environment, what is already known and the first steps.
 
 AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung TVs. It reads photos directly from an SMB share or a USB drive, in any folder structure.
@@ -56,10 +56,12 @@ The photo source is a setting, with no built-in default. It can be changed at an
 
 | Setting | SMB | USB |
 |---|---|---|
-| Location | Server name or IP address, port (default 445), share | Drive |
-| Start folder | Any folder; default is the top of the share | Any folder; default is the top of the drive |
-| Login | User, password and optional domain, or **Guest** | Not needed |
+| Location | Server name or IP address | Drive |
+| Start folder | **Share and folder** in one field, such as `media/photos/2018`; only the share means all of it | Any folder; default is the top of the drive |
+| Advanced, hidden by default | Port (default 445), domain | None |
+| Login | User and password, or **Guest** | Not needed |
 
+- Both `/` and `\` separate folders. A pasted `\\server\share\folder` works too.
 - **Find shares** lists the shares on a server, and folders are picked from a list, to avoid typing on the remote.
 - One source is active at a time. Settings for both are kept, so switching is quick.
 - **Test connection** reports the exact problem: server not found, login refused, share not found or folder not found.
@@ -364,7 +366,9 @@ These values are for development and testing only. **Never build them into the a
 
 Each crossfade was measured once, so the differences between the zoom settings are not reliable yet.
 
-**Not confirmed yet:** reading photos over SMB from an app on this TV, USB access, and how smooth the animation looks.
+**Confirmed by the user on 2026-12-28:** photos from the test server are sharp and upright, the crossfade is smooth, and Left, Right and OK work. The login was signed SMB 2.1. A folder with 1,607 photos is listed in under 0.7 s, and photos download at 6 to 8 MB/s while dates are read in the background.
+
+**Not confirmed yet:** USB access, and how smooth slow zoom looks.
 
 ### 10.4 Direct connection to the TV with sdb
 
