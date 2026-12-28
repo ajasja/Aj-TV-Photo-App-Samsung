@@ -14,6 +14,7 @@
             { id: 'source', label: 'Photo source', run: function () { Menu.open(sourcePage); } },
             { id: 'order', label: 'Order', run: function () { Menu.open(orderPage); } },
             { id: 'display', label: 'Display', run: function () { Menu.open(displayPage); } },
+            { id: 'updates', label: 'New photos', run: function () { Menu.open(updatesPage); } },
             { id: 'autoStart', label: 'Start slideshow when the app opens', key: 'autoStart', values: ONOFF },
             { id: 'about', label: 'About', run: function () { Menu.open(aboutPage); } },
             { id: 'exit', label: 'Exit', run: Platform.exit }
@@ -22,8 +23,8 @@
     var sourcePage = { title: 'Photo source', rows: function () {
         return [
             { id: 'host', label: 'Server name or IP address', key: 'host' },
+            { id: 'browse', label: 'Browse…', run: browse },
             { id: 'location', label: 'Share and folder', key: 'location', hint: 'share/folder/subfolder' },
-            { id: 'shares', label: 'Find shares', run: findShares },
             { id: 'guest', label: 'Login', key: 'guest', values: [[false, 'User and password'], [true, 'Guest']], change: Menu.draw },
             !s.guest && { id: 'user', label: 'User', key: 'user' },
             !s.guest && { id: 'pass', label: 'Password', key: 'pass', type: 'password' },
@@ -63,9 +64,23 @@
             s.advancedDisplay && s.transition === 'fade' && { id: 'fadeTime', label: 'Crossfade duration', key: 'fadeTime', values: [[500, '0.5 s'], [1000, '1 s'], [1500, '1.5 s'], [2000, '2 s'], [3000, '3 s'], [5000, '5 s']] }
         ];
     } };
+    var updatesPage = { title: 'New photos', rows: function () {
+        return [
+            { id: 'checkEvery', label: 'Look for new photos', key: 'checkEvery', values: [[0, 'Only at the start'], [5, 'Every 5 minutes'], [15, 'Every 15 minutes'], [60, 'Every hour']], change: Library.plan },
+            { id: 'check', label: 'Look now', run: checkNow },
+            Library.state().checked && { id: 'checked', info: 'Last time: ' + Library.state().checked }
+        ];
+    } };
+    function checkNow() {
+        if (!Show.running()) return Menu.say('Start the slideshow first.');
+        Menu.say('Looking for new photos…');
+        var started = Library.check(function (err) { Menu.say(err ? explain(err) : ''); if (Menu.page() === updatesPage) Menu.draw(); });
+        if (!started) Menu.say('The photos are still being read. Try again in a moment.');
+    }
     var aboutPage = { title: 'About', rows: function () {
         return [
             { id: 'details', label: 'Show details and measurements', run: function () { toggleReport(); } },
+            { id: 'keys', info: 'Up and Down turn the photo, OK pauses, Left and Right change it. The photo files are never changed.' },
             { id: 'version', info: "AJ's TV Photos " + Platform.VERSION + ', BSD 3-Clause licence' },
             { id: 'tessel', info: 'Based on Tessel by Patrick, https://github.com/PatrickSt1991/tessel-tizen-tv' }
         ];
@@ -114,24 +129,15 @@
         if (Show.running() && connected === identity(l) + '|' + l.path) return closeMenu();
         connect();
     }
-    var shares = [], sharesOf = '', shareAt = -1;
-    function findShares() {
+    function browse() {
         if (busy) return;
-        var l = Settings.login(), key = [l.host, l.port, l.user, l.pass, l.guest].join('|');
-        if (shares.length && sharesOf === key) return nextShare();      // OK again: the next one
-        if (!l.host) return Menu.say('Enter the server first.');
-        busy = true; Menu.say('Looking for shares…');
-        Api.post('/shares', l, function (err, r) {
-            busy = false;
-            if (err) return Menu.say(explain(err));
-            shares = r.shares; sharesOf = key; shareAt = -1;
-            if (shares.length) nextShare(); else Menu.say('The server lists no shares.');
-        });
-    }
-    function nextShare() {
-        shareAt = (shareAt + 1) % shares.length;
-        s.location = shares[shareAt].name; Settings.save(); Menu.draw();
-        Menu.say('Shares: ' + shares.map(function (x) { return x.name; }).join(', ') + '. Press OK for the next one.');
+        if (!Settings.login().host) return Menu.say('Enter the server first.');
+        Menu.say('');
+        Browse.open({ location: s.location, login: Settings.login, explain: explain, choose: function (path) {
+            if (!s.host.trim()) s.host = Settings.login().host;         // it was part of the old location
+            s.location = path; Settings.save();
+            Menu.back(); Menu.draw('connect');
+        } });
     }
     function openMenu() { Menu.say(''); Menu.open(mainPage, 'start'); Show.cover(true); document.body.className = 'menu'; }
     function closeMenu() { Menu.close(); Show.cover(false); document.body.className = ''; }
@@ -143,13 +149,14 @@
         var i = Show.info(), c = i.slide, lib = Library.state(), mem = performance.memory, out = [];
         if (c) out.push(c.entry.path,
             'Photo ' + (i.position ? i.position.place : '?') + ' of ' + i.count + ', taken ' + (c.info.taken || (c.entry.sure ? c.entry.date + ' (from the file name)' : 'unknown')),
-            c.info.width + ' x ' + c.info.height + ', ' + (c.info.bytes / 1048576).toFixed(1) + ' MB, orientation ' + c.info.orientation,
+            c.info.width + ' x ' + c.info.height + ', ' + (c.info.bytes / 1048576).toFixed(1) + ' MB, orientation ' + c.info.orientation + (c.turn ? ', turned by hand ' + c.turn * 90 + '°' : ''),
             'Download ' + ms(c.times.download) + ' (' + (c.info.bytes / 1048.576 / c.times.download).toFixed(1) + ' MB/s), decode and scale ' + ms(c.times.decode) + ', background ' + ms(c.times.background), '');
         out.push('App ' + Platform.VERSION + '   TV ' + (Platform.tvModel() || '-') + '   Tizen ' + (Platform.tizenVersion() || '-') + '   Chromium ' + Platform.browserVersion() + '   Node ' + service.node,
             'Page ' + innerWidth + ' x ' + innerHeight + ', browser rotates photos itself: ' + service.rotates,
             'Service started in ' + service.start + ' ms (' + Platform.notes.join('; ') + ')',
             'SMB ' + (service.smb || '-'),
             'Found ' + (service.scan || '-') + ', ' + (service.dates || 'dates ' + lib.read + ' of ' + lib.toRead),
+            'Last look for new photos: ' + (lib.checked || '-'),
             'Memory: page ' + (mem ? Math.round(mem.usedJSHeapSize / 1048576) + ' MB' : '?') + ', service ' + service.memory + ' MB',
             'Crossfade ' + (i.fade || '-'));
         if (i.skipped.length) out.push('Skipped ' + i.skipped.length + ', last: ' + i.skipped[i.skipped.length - 1]);
@@ -174,6 +181,8 @@
         } else if (name === 'playPause') Show.togglePause();
         else if (name === 'left') Show.back();
         else if (name === 'right') Show.next();
+        else if (name === 'up') Show.turn(1);
+        else if (name === 'down') Show.turn(-1);
         else if (name === 'info') toggleReport();
         else if (name === 'back') openMenu();
         else return;

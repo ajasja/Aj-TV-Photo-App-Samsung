@@ -1,6 +1,6 @@
 # AJ's TV Photos: specification
 
-Status: draft 7, 2026-12-28. The current version is 0.2.1: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
+Status: draft 8, 2026-12-28. The current version is 0.3.2: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
 
 **Starting in a new session?** Read "What is built", then section 10. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
 
@@ -8,20 +8,20 @@ AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung 
 
 Points marked **(verify)** are assumptions to test on a TV.
 
-## What is built (version 0.2.1)
+## What is built (version 0.3.2)
 
 | Area | Works now | Not built yet |
 |---|---|---|
-| **Photo source** (3.1) | SMB with password or guest login, one field for share and folder, Find shares, port and domain under Advanced settings, clear error messages, automatic retry | USB in the menus (the background service can already read USB), picking folders from a list, a separate Test connection |
+| **Photo source** (3.1) | SMB with password or guest login, one field for share and folder, picking them from lists, port and domain under Advanced settings, clear error messages, automatic retry | USB in the menus (the background service can already read USB), a separate Test connection |
 | **Selection** (3.2) | Everything under the start folder, any depth; hidden files skipped | What to show: folders, years and months, photo counts; Include subfolders on/off |
 | **Order** (3.3) | Shuffle, date and name, both directions; the position is remembered | |
-| **Rotation** (3.4) | All 8 EXIF values, startup check for browsers that rotate by themselves | Rotating by hand with Up and Down |
-| **New photos** (3.5) | Found when the app is opened or the source is reconnected | Checking while the app runs, Check now, Rebuild photo list, reacting to USB drives |
+| **Rotation** (3.4) | All 8 EXIF values, startup check for browsers that rotate by themselves, turning by hand with Up and Down | |
+| **New photos** (3.5) | Found at the start and while the app runs, Look now | Rebuild photo list, reacting to USB drives |
 | **Display** (3.6) | Everything in the table except the language setting | Choice of language, menus in Slovenian. Menus are English; dates follow the TV's language |
 | **Start** (3.7) | Slideshow starts by itself, before the scan ends | Starting from a saved photo list: folders are listed again at every start, only the dates are saved |
 | **Preloading** (3.8) | Previous, current and next photo are kept ready | Downloading the photo after the next one |
-| **Remote** (4) | OK, Play/Pause, Left, Right, Back, Info or hold OK | Up and Down do nothing during the slideshow |
-| **Settings** (6) | Photo source, Order, Display, Start, About | What to show, Updates, list of all skipped files, log |
+| **Remote** (4) | All buttons | |
+| **Settings** (6) | Photo source, Order, Display, New photos, Start, About | What to show, list of all skipped files, log |
 | **Screensaver** (5.2) | Switched off during the slideshow | Hidden video for OLED TVs |
 
 **Tried by the user on the TV:** sharp and upright photos, crossfade, slow zoom, and the Left, Right and OK buttons.
@@ -83,7 +83,7 @@ The photo source is a setting, with no built-in default. It can be changed at an
 | Login | User and password, or **Guest** | Not needed |
 
 - Both `/` and `\` separate folders. A pasted `\\server\share\folder` works too.
-- **Find shares** lists the shares on a server, and folders are picked from a list, to avoid typing on the remote.
+- **Browse…**, right below the server name, picks the share and folder from lists, to avoid typing on the remote. It starts at the folder in the settings. **Left** or the row **Up to …** goes one level up, **Right** or **OK** opens a folder, and **Back** returns to the Photo source menu. The settings change only with **Use this folder**, and the slideshow is not disturbed.
 - One source is active at a time. Settings for both are kept, so switching is quick.
 - **Test connection** reports the exact problem: server not found, login refused, share not found or folder not found.
 - Changing the source or start folder builds a new photo list. The slideshow restarts with the new photos.
@@ -129,13 +129,16 @@ Uncertain dates are used for sorting but never shown on screen.
 - The app reads the EXIF orientation tag and handles all 8 values, including mirrored ones.
 - Original files are never changed.
 - Newer TV browsers rotate photos themselves. At startup the app checks this with a small built-in test image, so photos are never rotated twice.
-- **Up** and **Down** rotate the current photo by hand. The app remembers this for that photo.
+- **Up** turns the current photo clockwise and **Down** the other way, 90 degrees at a time. The app remembers this for that photo, until the file itself changes.
+- The photo turns on the screen at once. Half a second after the last press it is drawn again in full sharpness, and its time on the screen starts anew.
 
 ### 3.5 New photos
 
-- The app checks for changes at start and then every 15 minutes (off, 5, 15 or 60).
-- New photos join the running slideshow without interrupting it. In shuffle mode they are placed among the next 20 photos, so they are seen soon.
-- Deleted or moved photos are dropped silently.
+- The app checks for changes at start and then every 15 minutes (only at the start, 5, 15 or 60). **Look now** in the menu checks at once.
+- New photos join the running slideshow without interrupting it. In shuffle mode they are placed among the next 20 photos, so they are seen soon. When there are more than 10, about every other photo is a new one until all were shown. This also works for photos added while the app was closed.
+- A changed file is read again. A damaged photo gets another chance when its file changes, because it may have been read while it was still being copied.
+- If the start folder is suddenly empty, the old list is kept, because the disk is probably not mounted.
+- Deleted or moved photos are dropped silently. One that is on the screen stays there for its normal time.
 - For USB, the app also reacts when a drive is plugged in or removed.
 
 ### 3.6 Display
@@ -190,7 +193,7 @@ Uncertain dates are used for sorting but never shown on screen.
 | **Info**, or hold **OK** | Show details: file, folder, date, position |
 | **Back** | Open the main menu: Start or continue slideshow, What to show, Order, Settings, Exit |
 
-- In menus, the arrows move, **OK** selects and **Back** goes one level up.
+- In menus, the arrows move, **OK** selects and **Back** goes to the previous menu.
 - Everything must work with the arrows, **OK** and **Back** alone, because not every remote has the other buttons.
 
 ## 5. Technical design
@@ -218,7 +221,7 @@ A web app cannot open SMB connections itself. The package therefore includes a s
 | `GET /ping` | Service version and state |
 | `POST /claim` | Tells a new service which token to accept |
 | `POST /connect` | Opens the SMB connection |
-| `POST /shares` | Shares on a server |
+| `POST /browse` | The shares of a server, or the folders and number of photos in a folder. Uses its own connection |
 | `GET /drives` | USB drives |
 | `GET /list?path=` | Name, folder or file, size, modified time |
 | `GET /file?path=` | File contents, with byte ranges |
@@ -234,7 +237,7 @@ A web app cannot open SMB connections itself. The package therefore includes a s
 ### 5.2 Web app
 
 - Plain HTML, CSS and JavaScript that runs on Chromium 56 and later. No framework.
-- **Index:** path, size, modified time, date taken, date certainty, orientation and manual rotation, stored in IndexedDB. (Manual rotation is not stored yet.)
+- **Index:** path, size, modified time, date taken, date certainty, orientation and manual rotation, stored in IndexedDB. Manual rotation has a store of its own, so cleaning up the index never loses it.
 - **Scanning:** list folders first, then read only the first 128 KB of each new or changed file for its EXIF data. If that is not enough, read more. Two reads run at once, and they wait while a photo loads or fades in.
 - **Images:** each photo is scaled to the screen size right after decoding. The full-size version is released immediately.
 - **Layers:** each slide has two layers, a still background and the photo above it. Slow zoom changes only the photo layer. The crossfade changes the opacity of the whole slide.
@@ -272,12 +275,12 @@ Tessel is GPL-3.0 from version 1.58.2 on, which does not fit a BSD app. The serv
 
 ## 6. Settings screen
 
-1. **Photo source:** SMB or USB, connection details, start folder, Find shares, Test connection
+1. **Photo source:** SMB or USB, connection details, start folder, Browse, Test connection
 2. **What to show:** all, folders, or years and months; subfolders
 3. **Order:** shuffle, date or name, and direction
 4. **Display:** everything in section 3.6
 5. **Start:** start the slideshow when the app opens
-6. **Updates:** how often to check, Check now, Rebuild photo list
+6. **New photos:** how often to check, Look now, Rebuild photo list
 7. **About:** version, TV model and web engine, photo count, skipped files with reasons, log, licence
 
 Changes apply immediately. There is no Save button, except for the connection details.
@@ -310,7 +313,7 @@ Speed figures are targets, not measurements.
 
 Order, date, rotation and selection logic also gets automated tests that run on the PC, with photo folders generated for the tests.
 
-**Checked so far** by automated tests on the PC: 4, 5, 6, 9 (on and off), 10 (a short outage), 13, 14 (no write request is ever sent) and most of 18. On the TV: test 2 with 1,607 photos, which were all listed in under 0.7 s, and the crossfade part of 15.
+**Checked so far** by automated tests on the PC: 4, 5, 6, 8, 9 (on and off), 10 (a short outage), 13, 14 (no write request is ever sent) and most of 18. On the TV: test 2 with 1,607 photos, which were all listed in under 0.7 s, and the crossfade part of 15.
 
 ## 8. Milestones
 
@@ -367,7 +370,7 @@ These values are for development and testing only. **Never build them into the a
 | Test TV | 192.168.0.101, wired, Developer Mode on, Host PC IP 192.168.0.24 |
 | PC | Windows 11, 192.168.0.24 on Wi-Fi |
 | Test server | TrueNAS, `truenas.hpl.si` = 192.168.0.3, SMB on port 445, user `guest` with a password |
-| Test folder | `media/galerija/Slideshow`, 1,607 photos. The TV is already set up for it. |
+| Test folders | `media/galerija/Koledar2024`, 286 photos in 13 folders, set on the TV now. `media/galerija/Slideshow`, 1,607 photos in one folder. |
 | Installer | Apps2Samsung 3.3.1, `C:\Program Files\Apps2Samsung\Apps2Samsung.exe`, logs in its `Logs` folder |
 | Certificate | Tizen certificate, accepted by this TV, valid until 2027-12-27. It is in `%APPDATA%\Apps2Samsung\Certificate\Tizen - Public`, with a backup in `\\truenas.hpl.si\docs\config` |
 
@@ -409,7 +412,7 @@ An earlier test with generated photos gave 33 frames/s with subtle zoom and 50 w
 
 ```powershell
 python scripts/build.py
-tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js
+tools\node\node.exe --test tests/logic.test.js tests/service.test.js tests/app.test.js tests/changes.test.js
 tools\node\node.exe scripts/tv.js 192.168.0.101 install
 tools\node\node.exe scripts/tv.js 192.168.0.101 debug
 tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
@@ -429,22 +432,22 @@ tools\node\node.exe scripts/tv.js 192.168.0.101 eval "ajReport()"
 | `app/js/settings.js` | All settings with their defaults; splitting the share and folder field |
 | `app/js/main.js` | Menu pages, connecting, remote buttons, details screen |
 | `app/js/menu.js` | Drawing menus and moving in them. A page is a list of rows; a setting row only needs a key and its values |
+| `app/js/browse.js` | Picking a share and folder from lists |
 | `app/js/show.js` | Slideshow: preloading, crossfade, text, pause, retry, remembering the position |
-| `app/js/order.js` | Which photo comes next. Shuffle sorts by a number made from a seed and the path, so only the seed and current photo are saved |
-| `app/js/library.js` | Finding photos, reading dates, IndexedDB |
+| `app/js/order.js` | Which photo comes next. Shuffle sorts by a number made from a seed and the path, so only the seed, the current photo and the new photos still waiting are saved |
+| `app/js/library.js` | Finding photos, looking for changes, reading dates, turns by hand, IndexedDB. A photo stays the same object as long as the app runs, because the slideshow compares objects |
 | `app/js/photo.js` | Turning a file into a slide: decoding, rotating, scaling, blurred background |
 | `app/js/exif.js`, `dates.js` | EXIF data; dates from file names and dates as text |
 | `app/js/api.js`, `platform.js` | Requests to the service; everything only a TV has |
 | `app/service/service.js` | Background service: SMB client, USB, local web server |
-| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `app` (the whole page in headless Edge) |
+| `tests/` | `logic` (order, dates, settings), `service` (SMB and USB with a small test server), `app` and `changes` (the whole page in headless Edge, opened by `page.js`) |
 
 **When adding features:**
 
 - All code on the TV must run in Chromium 56 and be ES5. The service must run in Node 4.4.3.
 - A new setting needs a default in `settings.js` and a row in `main.js`. A saved value of a different type falls back to the default.
-- The menu does not scroll. The Display page with everything shown has 12 rows and just fits on the screen, so further rows need scrolling or a new page.
+- Menus scroll when they are too long for the screen.
 - `library.js` always uses `src: 'smb'`. USB needs that, and the source name built in `main.js`, to become a choice.
-- Manual rotation can be stored with the photo in IndexedDB, and has to be added to the EXIF orientation in `photo.js`.
 
 ### 10.6 Tessel source to build on
 
@@ -489,4 +492,4 @@ These come from Tessel's code and comments unless noted.
 4. The user, who has to be at the TV, judges how it looks and tries the remote.
 5. Update "What is built", the measurements and this section, and replace any **(verify)** marks that are settled.
 
-**Suggested order:** rotating by hand and checking for new photos, then years and months, then USB, then Slovenian menus.
+**Suggested order:** years, months and folders to show, then USB, then Slovenian menus.

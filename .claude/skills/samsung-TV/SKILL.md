@@ -121,6 +121,7 @@ ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate',
 ```
 
 - **Screenshots do not work:** the TV never answers `Page.captureScreenshot`. Check the page with `document.body.innerText` and sizes, and ask the user how it looks.
+- Right after `sdb` has started, the forwarded port sometimes does not answer (`fetch failed`). Start again from `was_kill`; the second try works.
 - The connection ends when the app closes. Start again from `was_kill`.
 - To press a remote button, send a `keydown` event with the `keyCode`, then a `keyup`. This tests the app's logic, not the real remote.
 - Return JSON strings from `eval`, and give the app a function that reports its own state and timings.

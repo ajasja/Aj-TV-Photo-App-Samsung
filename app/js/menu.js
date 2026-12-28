@@ -1,30 +1,36 @@
 /* Menus for the remote: up and down move, OK selects, left and right change a value, Back goes one level up.
  *
- * A page is { title, rows() }. A row is one of
- *   { id, label, run }                     something to do
+ * A page is { title, rows(), left }; left() is what the left button does there, if anything special. A row is one of
+ *   { id, label, run, right }              something to do; right: the right button does it too
  *   { id, label, key, values, change }     a setting with a list of [value, text]
  *   { id, label, key, type, hint }         a text field
  *   { id, label, info }                    text only */
 var Menu = (function () {
     'use strict';
-    var s = Settings.values, box = document.getElementById('menu'), stack = [], rows = [], onClose = null;
+    var s = Settings.values, box = document.getElementById('menu'), stack = [], rows = [], list = null, drawn = null, onClose = null;
 
     function top() { return stack[stack.length - 1]; }
-    function open(page, selected) { stack.push({ page: page, sel: selected || '' }); draw(); }
+    function open(page, selected) { stack.push({ page: page, sel: selected || '' }); message = ''; draw(); }
+    /* Back then leads to where it led before. */
+    function replace(page) { stack.pop(); open(page); }
     function isOpen() { return stack.length > 0; }
     function close() { stack = []; box.hidden = true; }
     function back() {
-        if (stack.length > 1) { stack.pop(); return draw(); }
+        if (stack.length > 1) { stack.pop(); message = ''; return draw(); }
         onClose();
     }
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
-    function draw() {
+    function draw(selected) {
         if (!isOpen()) return;
-        var t = top();
+        var t = top(), scrolled = drawn === t && list ? list.scrollTop : 0;
+        if (typeof selected === 'string' && selected) t.sel = selected;
+        drawn = t;
         rows = t.page.rows().filter(function (r) { return r; });
-        if (!rows.some(function (r) { return r.id === t.sel && !r.info; })) t.sel = rows.filter(function (r) { return !r.info; })[0].id;
+        if (!rows.some(function (r) { return r.id === t.sel && !r.info; })) t.sel = (rows.filter(function (r) { return !r.info; })[0] || { id: '' }).id;
         box.textContent = ''; box.hidden = false;
         box.appendChild(el('h1', '', t.page.title));
+        list = el('div', 'rows');
+        box.appendChild(list);
         rows.forEach(function (r) {
             var row = r.el = el('div', 'row' + (r.info ? ' info' : ''));
             row.id = 'row-' + r.id;
@@ -37,23 +43,37 @@ var Menu = (function () {
                 row.appendChild(r.input);
             }
             row.onclick = function () { if (r.info) return; select(r.id); if (!r.input) act(1); };
-            box.appendChild(row);
+            list.appendChild(row);
         });
         box.appendChild(el('p', 'message', message));
+        list.scrollTop = scrolled;
         select(t.sel);
     }
     function select(id) {
         top().sel = id;
         rows.forEach(function (r) { r.el.classList.toggle('sel', r.id === id); });
+        scroll();
+    }
+    /* Long lists scroll, so that the selected row and what is above the first one can be seen. */
+    function scroll() {
+        var r = selected(), first = rows.filter(function (x) { return !x.info; })[0];
+        if (r && r === first) list.scrollTop = 0;
+        else if (r) {
+            var up = r.el.offsetTop - 70, down = r.el.offsetTop + r.el.offsetHeight + 70 - list.clientHeight;
+            if (list.scrollTop > up) list.scrollTop = up; else if (list.scrollTop < down) list.scrollTop = down;
+        }
+        list.classList.toggle('above', list.scrollTop > 1);
+        list.classList.toggle('below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
     }
     function selected() { return rows.filter(function (r) { return r.id === top().sel; })[0]; }
     function move(step) {
-        var list = rows.filter(function (r) { return !r.info; });
-        select(list[(list.indexOf(selected()) + step + list.length) % list.length].id);
+        var able = rows.filter(function (r) { return !r.info; });
+        if (able.length) select(able[(able.indexOf(selected()) + step + able.length) % able.length].id);
     }
     function act(step, keyOnly) {
         var r = selected();
-        if (r.run) { if (!keyOnly) r.run(); }
+        if (!r) return;
+        if (r.run) { if (!keyOnly || (r.right && step > 0)) r.run(); }
         else if (r.values) {
             var i = r.values.map(function (v) { return v[0]; }).indexOf(s[r.key]);
             s[r.key] = r.values[(i + step + r.values.length) % r.values.length][0];
@@ -62,7 +82,7 @@ var Menu = (function () {
         } else if (!keyOnly) r.input.focus();
     }
     var message = '';
-    function say(text) { message = text; var m = box.querySelector('.message'); if (m) m.textContent = text; }
+    function say(text) { message = text; var m = box.querySelector('.message'); if (m && isOpen()) { m.textContent = text; scroll(); } }
     /* true when the key was used */
     function key(name) {
         var a = document.activeElement;
@@ -73,11 +93,11 @@ var Menu = (function () {
             return true;
         }
         if (name === 'up') move(-1); else if (name === 'down') move(1);
-        else if (name === 'ok') act(1); else if (name === 'left') act(-1, true); else if (name === 'right') act(1, true);
+        else if (name === 'ok') act(1); else if (name === 'left') { if (top().page.left) top().page.left(); else act(-1, true); } else if (name === 'right') act(1, true);
         else if (name === 'back') back(); else return false;
         return true;
     }
-    return { open: open, close: close, draw: draw, isOpen: isOpen, key: key, say: say,
+    return { open: open, replace: replace, back: back, close: close, draw: draw, isOpen: isOpen, key: key, say: say,
              message: function () { return message; }, page: function () { return isOpen() ? top().page : null; },
              setOnClose: function (f) { onClose = f; } };
 })();

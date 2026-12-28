@@ -56,6 +56,36 @@ test('damaged photos are left out', () => {
     assert.ok(!walk(o, 8).includes(p.path));
     o.skip(o.list()[0]); o.skip(o.list()[0]); assert.equal(o.next(), null);
 });
+const again = o => Order.create(JSON.parse(JSON.stringify(o.position())));
+test('shuffle shows new photos among the next 20, and everything else still once', () => {
+    for (let i = 0; i < 200; i++) {
+        const all = photos(103), o = Order.create(); o.setPhotos(all.slice(0, 100)); o.found([]);
+        const seen = walk(o, 30), ready = o.next(); o.setPhotos(all); o.found(all.slice(100));
+        o.moveTo(ready); seen.push(ready.path);
+        const soon = walk(o, 20); for (const p of all.slice(100)) assert.ok(soon.includes(p.path));
+        assert.equal(new Set(seen.concat(soon, walk(o, 52))).size, 103);
+    }
+});
+test('new photos also come soon when the app was closed in between', () => {
+    for (let i = 0; i < 200; i++) {
+        const all = photos(103), o = Order.create(); o.setPhotos(all.slice(0, 100)); o.found([]);
+        const seen = walk(o, 30);
+        const b = again(o); b.setPhotos(all.slice(0, 50)); b.setPhotos(all); b.moveTo(b.resume(seen[29])); b.found(all.slice(100));
+        seen.push(...walk(b, 3));
+        const c = again(b), path = JSON.parse(JSON.stringify(b.position())).path;       // closed again before all were shown
+        c.setPhotos(all); c.found([]); c.moveTo(c.resume(path));
+        const rest = walk(c, 70); assert.equal(new Set(seen.concat(rest)).size, 103);
+    }
+});
+test('photos that disappear', () => {
+    const all = photos(10), o = Order.create(); o.setMode('name'); o.setPhotos(all); walk(o, 5);
+    o.setPhotos(all.filter((p, i) => i !== 4)); assert.equal(o.next().path, 'a/IMG_5.jpg', 'continues after the one that is gone');
+    assert.equal(o.has(all[4]), false);
+});
+test('a damaged file gets another chance when it changes', () => {
+    const p = { path: 'x.jpg', size: 5, mtime: 1 }, o = Order.create(); o.setPhotos([p]); o.skip(p); assert.equal(o.next(), null);
+    p.size = 9; o.setPhotos([p]); assert.equal(o.next(), p);
+});
 test('sorting 50,000 photos is quick enough', () => {
     const many = photos(50000).map((p, i) => ({ path: p.path, date: '20' + i % 100 }));
     for (const m of ['shuffle', 'date', 'name']) { const o = Order.create(); o.setMode(m); const t = Date.now(); o.setPhotos(many); console.log(m, Date.now() - t, 'ms'); }

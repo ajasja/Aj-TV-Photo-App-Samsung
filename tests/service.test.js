@@ -54,6 +54,14 @@ for (const old of [false, true]) test('SMB: list, read, errors' + (old ? ' (with
     assert.equal((await s.post('/connect', { ...s.login, guest: true })).ok, true);
     assert.equal((await s.post('/connect', s.login)).ok, true);
 
+    // picking a folder uses its own connection, so the slideshow's stays
+    assert.deepEqual((await s.post('/browse', s.login)).folders.sort(), ['Počitnice š ž 🌞', 'empty', 'many'].sort());
+    const inside = await s.post('/browse', { ...s.login, path: 'Počitnice š ž 🌞' });
+    assert.deepEqual([inside.folders, inside.photos], [['deep'], 1]);
+    assert.equal((await s.post('/browse', { ...s.login, path: 'nope' })).kind, 'folder');
+    assert.equal((await s.post('/browse', { ...s.login, share: 'nope' })).kind, 'share');
+    assert.equal((await s.post('/browse', { ...s.login, user: 'bad' })).kind, 'login');
+
     const top = await s.get('/list', { src: 'smb', path: '' });
     assert.deepEqual(top.entries.map(e => e.name).sort(), ['Počitnice š ž 🌞', 'empty', 'many'].sort());
     assert.ok(top.entries.every(e => e.isDir));

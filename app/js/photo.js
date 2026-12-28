@@ -20,6 +20,11 @@ var Photo = (function () {
         return [null, [1, 0, 0, 1, 0, 0], [-1, 0, 0, 1, w, 0], [-1, 0, 0, -1, w, h], [1, 0, 0, -1, 0, h],
                 [0, 1, 1, 0, 0, 0], [0, 1, -1, 0, w, 0], [0, -1, -1, 0, w, h], [0, -1, 1, 0, 0, h]][o];
     }
+    /* The EXIF value after turning by hand, in steps of 90 degrees clockwise. */
+    function turned(o, steps) {
+        var ring = o === 2 || o === 4 || o === 5 || o === 7 ? [2, 7, 4, 5] : [1, 6, 3, 8];
+        return ring[(ring.indexOf(o) + steps) % 4];
+    }
     function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
     /* A small blurred and darkened copy that fills the screen. It is made once and stretched by the graphics chip. */
@@ -36,10 +41,10 @@ var Photo = (function () {
         return c;
     }
 
-    /* options: { zoom, blur, fill }. cb(error, slide), slide = { el, photo, info, times, entry, from, to }.
+    /* options: { zoom, blur, fill }. cb(error, slide), slide = { el, photo, info, times, entry, turn, mtime, from, to }.
      * from and to are the sizes for the slow zoom. Returns a function that cancels. */
     function load(entry, options, cb) {
-        var t0 = now(), times = {}, dead = false, request = null, address = '';
+        var t0 = now(), hand = entry.turn || 0, mtime = entry.mtime, times = {}, dead = false, request = null, address = '';
         function done(err, slide) {
             if (dead) return;
             dead = true;
@@ -72,8 +77,8 @@ var Photo = (function () {
                 img.src = address;
 
                 function build(img, info) {
-                    var o = rotates ? 1 : info.orientation, turned = o > 4;
-                    var pw = turned ? info.height : info.width, ph = turned ? info.width : info.height;
+                    var o = turned(rotates ? 1 : info.orientation, hand), side = o > 4;
+                    var pw = side ? info.height : info.width, ph = side ? info.width : info.height;
                     var sw = window.innerWidth, sh = window.innerHeight, dpr = window.devicePixelRatio || 1;
                     var k = Math[options.fill ? 'max' : 'min'](sw / pw, sh / ph);
                     var fw = Math.round(pw * k), fh = Math.round(ph * k), w = Math.min(fw, sw), h = Math.min(fh, sh);
@@ -82,7 +87,7 @@ var Photo = (function () {
                     var dw = Math.max(1, Math.round(fw * dpr)), dh = Math.max(1, Math.round(fh * dpr)), m = matrix(o, dw, dh);
                     m[4] -= (dw - c.width) / 2; m[5] -= (dh - c.height) / 2;      // fill: the middle of the photo
                     g.setTransform.apply(g, m);
-                    g.drawImage(img, 0, 0, turned ? dh : dw, turned ? dw : dh);
+                    g.drawImage(img, 0, 0, side ? dh : dw, side ? dw : dh);
                     g.getImageData(0, 0, 1, 1);         // waits for the drawing, so the time below is real
                     times.decode = now() - t1;
                     var t2 = now(), el = document.createElement('div');
@@ -99,11 +104,11 @@ var Photo = (function () {
                     el.appendChild(c);
                     /* A whole photo grows to its full size, so nothing is cut off. A filling one starts there. */
                     var z = ZOOM[options.zoom];
-                    return { el: el, photo: c, info: info, times: times, entry: entry, from: options.fill ? 1 : z, to: options.fill ? 1 / z : 1 };
+                    return { el: el, photo: c, info: info, times: times, entry: entry, turn: hand, mtime: mtime, from: options.fill ? 1 : z, to: options.fill ? 1 / z : 1 };
                 }
             });
         });
         return function () { if (!dead && request) request.abort(); dead = true; clearTimeout(timer); };
     }
-    return { load: load, matrix: matrix, checkRotation: checkRotation };
+    return { load: load, matrix: matrix, turned: turned, checkRotation: checkRotation };
 })();

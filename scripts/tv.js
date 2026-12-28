@@ -17,8 +17,20 @@ function install(ip) {
     const r = spawnSync(CLI, ['install', path.join(ROOT, 'build/AjTvPhotoApp.wgt'), '--tv', ip, '--tizen-cert', '--plain', '--quiet'], { stdio: 'inherit', timeout: 110000 });
     if (r.status !== 0) throw new Error('install failed, exit code ' + r.status);
 }
-/* Debug mode only answers when the app is not running yet, so it is stopped first. */
+/* Debug mode only answers when the app is not running yet, so it is stopped first.
+ * Right after sdb has started, the port sometimes does not answer; a second try then works. */
 async function debug(ip) {
+    for (let i = 0; i < 2; i++) { await start(ip); if (await answers()) return; }
+    throw new Error('the debug port does not answer');
+}
+async function answers() {
+    for (let i = 0; i < 8; i++) {
+        try { if ((await (await fetch('http://127.0.0.1:' + PORT + '/json', { signal: AbortSignal.timeout(2000) })).json()).length) return true; } catch (e) {}
+        await sleep(500);
+    }
+    return false;
+}
+async function start(ip) {
     spawnSync(SDB, ['connect', ip], { timeout: 15000 });
     sdb(ip, 'shell', '0', 'was_kill', APP);
     await sleep(1500);
@@ -30,7 +42,7 @@ async function debug(ip) {
     });
     p.unref(); p.stdout.unref();
     sdb(ip, 'forward', 'tcp:' + PORT, 'tcp:' + port);
-    await sleep(2000);
+    await sleep(1000);
 }
 async function connect() {
     const pages = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();

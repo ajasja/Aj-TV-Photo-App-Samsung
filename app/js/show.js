@@ -6,7 +6,7 @@ var Show = (function () {
     var order = null, source = '', running = false, waiting = true, resumePath = '', began = 0;
     var before = null, current = null, ahead = null;       // at most three slides are kept
     var cancel = null, fading = false, paused = false, covered = false, wanted = 0;
-    var timer = 0, saverTimer = 0, skipped = [], lastFade = '', onEmpty = null;
+    var timer = 0, turnTimer = 0, saverTimer = 0, skipped = [], lastFade = '', onEmpty = null;
 
     function drop(slide) {
         if (!slide || !slide.el) return null;
@@ -16,6 +16,8 @@ var Show = (function () {
         slide.el = null;
         return null;
     }
+    /* False when the photo was turned or its file changed after the slide was made. */
+    function good(slide) { return slide.turn === (slide.entry.turn || 0) && slide.mtime === slide.entry.mtime; }
     function look() { return { zoom: s.zoom, blur: s.blur && s.fit === 'whole', fill: s.fit === 'fill' }; }
     function stopLoading() { if (cancel) cancel(); cancel = null; hold(); }
     function hold() { Library.hold(fading || !!cancel); }
@@ -66,7 +68,7 @@ var Show = (function () {
         wanted = 0;
         if (!entry) return notice('This is the first photo.');
         clearTimeout(timer);
-        if (before && before.entry === entry) { var b = before; before = null; stopLoading(); return show(b, true); }
+        if (before && before.entry === entry && good(before)) { var b = before; before = null; stopLoading(); return show(b, true); }
         load(function () { return entry.path && order.previous() === entry ? entry : order.previous() || order.next(); }, function (slide) { show(slide, true); });
     }
     /* Puts a slide on the screen. backwards: the old slide becomes the next one. inPlace: the same photo, drawn anew. */
@@ -99,6 +101,7 @@ var Show = (function () {
             if (inPlace) drop(old);
             else if (old) {
                 old.el.parentNode.removeChild(old.el);
+                if (!good(old)) old = drop(old);
                 if (backwards) { drop(ahead); ahead = old; } else { drop(before); before = old; }
             }
             if (wanted) return wanted > 0 ? advance() : back();
@@ -144,6 +147,7 @@ var Show = (function () {
     /* ── control ── */
     function savePosition() {
         var p = order.position();
+        if (!p) return;
         p.source = source;
         try { localStorage.setItem('position', JSON.stringify(p)); } catch (e) {}
     }
@@ -163,8 +167,11 @@ var Show = (function () {
         if (!running) return;
         var lib = Library.state();
         order.setPhotos(lib.photos.slice());
+        if (lib.listed) order.found(Library.takeFresh());
         if (!waiting) {
-            if (ahead && s.order !== 'shuffle' && ahead.entry !== order.next()) ahead = drop(ahead);
+            savePosition();
+            if (before && !good(before)) before = drop(before);
+            if (ahead && (!good(ahead) || !order.has(ahead.entry) || (s.order !== 'shuffle' && ahead.entry !== order.next()))) ahead = drop(ahead);
             if (!fading) prepare();
             return;
         }
@@ -186,13 +193,41 @@ var Show = (function () {
     function lookChanged() {
         if (!current || !running) return;
         before = drop(before); ahead = drop(ahead);
+        redraw();
+    }
+    function redraw() {
         var entry = current.entry;
-        load(function () { return entry; }, function (slide) {
-            (function put() { if (!running) return drop(slide); if (fading) return setTimeout(put, 100); show(slide, false, true); })();
+        function go() { if (running && !fading) { schedule(); prepare(); } }
+        load(function () {
+            if (order.has(entry)) return entry;
+            go();                                               // the file is gone: keep what is on the screen
+            return null;
+        }, function (slide) {
+            (function put() {
+                if (!running || !current || current.entry !== entry || !good(slide)) { drop(slide); return go(); }
+                if (fading) return setTimeout(put, 100);
+                show(slide, false, true);
+            })();
         });
     }
+    /* Turns the photo by hand: at once on the screen, and drawn sharply when no more presses follow. */
+    function turn(step) {
+        if (!running || !current) return;
+        var slide = current, entry = slide.entry, sw = window.innerWidth, sh = window.innerHeight;
+        Library.turn(entry, step);
+        slide.angle = (slide.angle || 0) + step * 90;
+        var w = slide.photo.offsetWidth, h = slide.photo.offsetHeight, side = slide.angle % 180 !== 0;
+        var k = side ? Math[s.fit === 'fill' ? 'max' : 'min'](sw / h, sh / w) : 1;
+        slide.photo.style.transition = 'transform 250ms ease-out';
+        slide.photo.style.transform = 'rotate(' + slide.angle + 'deg) scale(' + k + ')';
+        clearTimeout(timer); clearTimeout(turnTimer);
+        turnTimer = setTimeout(function () {
+            if (!running || current !== slide) return;
+            if (good(slide)) { if (!fading) schedule(); } else redraw();
+        }, 500);
+    }
     function stop() {
-        running = false; stopLoading(); clearTimeout(timer); wanted = 0; fading = false;
+        running = false; stopLoading(); clearTimeout(timer); clearTimeout(turnTimer); wanted = 0; fading = false;
         before = drop(before); current = drop(current); ahead = drop(ahead); hold();
         $('stage').textContent = ''; $('text').textContent = ''; $('offline').hidden = true;
         saver();
@@ -208,7 +243,7 @@ var Show = (function () {
     function cover(on) { covered = on; if (!fading) schedule(); saver(); }      // a menu is open
 
     return { open: open, stop: stop, photosChanged: photosChanged, orderChanged: orderChanged, lookChanged: lookChanged,
-             textChanged: drawText, next: advance, back: back, togglePause: togglePause, cover: cover, notice: notice,
+             textChanged: drawText, turn: turn, next: advance, back: back, togglePause: togglePause, cover: cover, notice: notice,
              running: function () { return running; },
              info: function () { return { slide: current, position: order && order.position(), count: order ? order.count() : 0, skipped: skipped, fade: lastFade }; } };
 })();

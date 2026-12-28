@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns:tizen="http://tizen.org/ns/widgets" xmlns="http://www.w3.org/ns/widgets"
-        id="https://github.com/ajasja/AjTvPhotoApp" version="0.2.1" viewmodes="maximized">
+        id="https://github.com/ajasja/AjTvPhotoApp" version="0.3.2" viewmodes="maximized">
     <tizen:application id="AjTvPhotos.AjTvPhotoApp" package="AjTvPhotos" required_version="4.0"/>
     <content src="index.html"/>
     <icon src="icon.png"/>

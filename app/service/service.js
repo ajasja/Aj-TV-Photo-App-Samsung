@@ -1169,18 +1169,24 @@ function handleConnect(req, res) {
         });
     });
 }
-function handleShares(req, res) {
+/* For picking a folder: the shares of a server, or the folders in a share. It has its own connection,
+ * so the one of the slideshow is left alone. */
+function handleBrowse(req, res) {
     readJson(req, res, function (o) {
-        var opts = smbOptions(o);
+        var opts = smbOptions(o), inShare = !!opts.share;
         if (!opts.host) return send(res, 400, { ok: false, kind: 'setup', error: 'server is required' });
-        opts.share = 'IPC$';
+        if (!inShare) opts.share = 'IPC$';
         openSmb(opts, function (err, c) {
             if (err) return sendError(res, err);
-            c.listShares(function (e2, shares) {
+            function done(e2, list) {
                 c._die('done');
-                if (e2) return sendError(res, e2);
-                send(res, 200, { ok: true, shares: shares });
-            });
+                if (e2) { if (inShare && !e2.kind) e2.kind = 'folder'; return sendError(res, e2); }
+                var visible = list.filter(function (e) { return !e.hidden && !/^[.@]/.test(e.name); });
+                send(res, 200, { ok: true,
+                    folders: visible.filter(function (e) { return !inShare || e.isDir; }).map(function (e) { return e.name; }),
+                    photos: visible.filter(function (e) { return inShare && !e.isDir && e.size && /\.(jpe?g|png|webp|bmp|gif)$/i.test(e.name); }).length });
+            }
+            if (inShare) c.list(String(o.path || ''), done); else c.listShares(done);
         });
     });
 }
@@ -1305,7 +1311,7 @@ var server = http.createServer(function (req, res) {
     if (!sameToken(u.q.t)) return send(res, 403, { ok: false, kind: 'token', error: 'token required' });
     switch (route) {
         case 'POST /connect': return handleConnect(req, res);
-        case 'POST /shares':  return handleShares(req, res);
+        case 'POST /browse':  return handleBrowse(req, res);
         case 'GET /drives':   return listDrives(function (e, d) { send(res, 200, { ok: true, drives: d }); });
         case 'GET /list':     return handleList(res, u.q);
         case 'GET /file':     return handleFile(req, res, u.q);
