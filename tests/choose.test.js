@@ -48,8 +48,16 @@ test('choosing by date', async t => {
     await pick('clear'); assert.equal(await sum(), 'All 6 photos');
 
     // on this day, also within the dates, and wider when there is nothing
-    await pick('when'); assert.equal(await sum(), '28 December: 1 of 6 photos');
-    await pick('when'); assert.deepEqual([await value('when'), await sum()], ['Near this day', '25 to 31 December: 2 of 6 photos']); await key(37);
+    const nearRow = () => js(`!!document.getElementById('row-near')`);
+    await pick('when'); assert.equal(await sum(), '28 December: 1 of 6 photos'); assert.equal(await nearRow(), false);
+    await pick('when'); assert.deepEqual([await value('when'), await value('near'), await sum()], ['Near this day', '3 days', '25 to 31 December: 2 of 6 photos']);
+    await key(10009); assert.equal(await list(), 2); await pick('what');
+    await pick('near'); await key(37); await key(37); assert.deepEqual([await value('near'), await sum()], ['2 days', '26 to 30 December: 2 of 6 photos']);
+    await key(37); assert.deepEqual([await value('near'), await sum()], ['1 day', '27 to 29 December: 1 of 6 photos']); await shot('near');
+    assert.equal(await js(`[].map.call(document.querySelectorAll('.row'), r => r.id).slice(0, 4).join(' ')`), 'row-when row-from row-to row-near');
+    await key(10009); assert.equal(await list(), 1, 'only the number of days changed'); await pick('what');
+    assert.equal(await js(`JSON.parse(localStorage.settings).near`), 1);
+    await js(`Menu.draw('when')`); await key(37); assert.deepEqual([await value('when'), await nearRow()], ['On this day', false]);
     await pick('from'); await pick('y2019'); await key(13);
     assert.equal(await sum(), '28 December, from January 2019 onwards: 1 of 6 photos');
     assert.equal(await js(`document.getElementById('row-wide').textContent`), 'No photos from 28 December, showing 25 to 31 December');

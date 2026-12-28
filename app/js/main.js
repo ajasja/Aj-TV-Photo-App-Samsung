@@ -47,10 +47,11 @@
             { id: 'when', label: 'Photos', key: 'when', values: [['all', 'All days'], ['day', 'On this day'], ['near', 'Near this day'], ['month', 'On this month']], change: Menu.draw },
             limit('from', 'From', 'oldest', n.first),
             limit('to', 'To', 'newest', n.last),
+            s.when === 'near' && { id: 'near', label: 'Days before and after', key: 'near', values: [1, 2, 3, 4, 5, 6, 7, 10, 14].map(function (d) { return [d, d === 1 ? '1 day' : d + ' days']; }), change: Menu.draw },
             (s.from || s.to) && { id: 'clear', label: 'Clear dates', run: function () { s.from = s.to = ''; Settings.save(); Menu.draw('from'); } },
             active && r.undated - left > 0 && { id: 'undated', foot: true, info: photosText(r.undated - left) + ' without a certain date left out.' },
             left > 0 && { id: 'reading', foot: true, info: 'Reading dates from the photos: ' + lib.read + ' of ' + lib.toRead },
-            r.wide && { id: 'wide', foot: true, info: Filter.note(r.wide, today, s.when) },
+            r.wide && { id: 'wide', foot: true, info: Filter.note(r.wide, today, s) },
             { id: 'sum', foot: true, sum: true, info: active ? Filter.describe(s, today) + (all ? ': ' + r.photos.length + ' of ' + photosText(all) : '') : all ? 'All ' + photosText(all) : 'All photos' }
         ];
     }, done: function () { Menu.say(Show.choiceChanged()); } };

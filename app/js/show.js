@@ -171,7 +171,7 @@ var Show = (function () {
     function reverse() { return s.order === 'date' ? s.newestFirst : s.order === 'name' && s.reverseName; }
     /* Everything read: only then is it certain that there are no photos for a choice. */
     function complete() { var lib = Library.state(); return lib.listed && lib.read === lib.toRead; }
-    function choose() { chosen = { when: s.when, from: s.from, to: s.to }; }
+    function choose() { chosen = { when: s.when, near: s.near, from: s.from, to: s.to }; }
     /* Gives the order the photos that match. final: no more are expected. */
     function filter(final) {
         var lib = Library.state();
@@ -187,7 +187,7 @@ var Show = (function () {
             order.found(fresh.filter(function (p) { return known[p.path]; }));
             fresh = fresh.filter(function (p) { return !all && !known[p.path]; });
         }
-        var text = Filter.note(wide, day, chosen.when);
+        var text = Filter.note(wide, day, chosen);
         if (text && text !== noted) notice(text, 8000);
         noted = text;
     }
@@ -205,13 +205,13 @@ var Show = (function () {
     }
     /* What to show was changed in the menu. When nothing matches, the earlier choice stays: returns what to tell. */
     function choiceChanged() {
-        if (s.when === chosen.when && s.from === chosen.from && s.to === chosen.to) return '';
+        if (s.when === chosen.when && s.near === chosen.near && s.from === chosen.from && s.to === chosen.to) return '';
         if (!running) return '';
         var old = chosen, lib = Library.state();
         choose();
         if (complete() && !Filter.select(lib.photos, chosen, Filter.today(), true).photos.length && order.count()) {
             var text = 'No photos for: ' + Filter.describe(chosen, Filter.today()) + '. The earlier choice was kept.';
-            s.when = old.when; s.from = old.from; s.to = old.to; Settings.save();
+            s.when = old.when; s.near = old.near; s.from = old.from; s.to = old.to; Settings.save();
             chosen = old;
             return text;
         }

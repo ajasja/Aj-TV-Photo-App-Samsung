@@ -1,6 +1,6 @@
 # AJ's TV Photos: specification
 
-Status: draft 8, 2026-12-28. The current version is 0.4.2: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
+Status: draft 8, 2026-12-28. The current version is 0.4.4: a working slideshow from an SMB share, installed on the test TV. **The next section lists what is built and what is not.** The sections after it describe the finished app, including parts that do not exist yet.
 
 **Starting in a new session?** Read "What is built", then section 10. The `samsung-TV` skill in `.claude/skills` explains how to install and debug on the TV.
 
@@ -8,12 +8,12 @@ AJ's TV Photos (`AjTvPhotoApp`) is a standalone photo slideshow app for Samsung 
 
 Points marked **(verify)** are assumptions to test on a TV.
 
-## What is built (version 0.4.2)
+## What is built (version 0.4.4)
 
 | Area | Works now | Not built yet |
 |---|---|---|
 | **Photo source** (3.1) | SMB with password or guest login, one field for share and folder, picking them from lists, port and domain under Advanced settings, clear error messages, automatic retry | USB in the menus (the background service can already read USB), a separate Test connection |
-| **Selection** (3.2) | Everything under the start folder, any depth; hidden files skipped. What to show: from and to a month, On this day, Near this day, On this month | Include subfolders on/off |
+| **Selection** (3.2) | Everything under the start folder, any depth; hidden files skipped. What to show: from and to a month, On this day, Near this day (1 to 14 days on either side), On this month | Include subfolders on/off |
 | **Order** (3.3) | Shuffle, date and name, both directions; the position is remembered | |
 | **Rotation** (3.4) | All 8 EXIF values, startup check for browsers that rotate by themselves, turning by hand with Up and Down | |
 | **New photos** (3.5) | Found at the start and while the app runs, Look now | Rebuild photo list, reacting to USB drives |
@@ -98,8 +98,9 @@ The photo source is a setting, with no built-in default. It can be changed at an
 - **What to show** has three settings: **Photos** (all days, on this day, near this day, on this month), **From** and **To**.
 - **Year and month always mean when the photo was taken,** never the folder name.
 - **From** and **To** are a year and month each, and both are included. Each can be left without a limit; the menu then shows it in grey with the oldest or newest month there is.
-- **On this day**, **Near this day** (3 days on either side) and **On this month** mean today's day, days or month in any year, within **From** and **To**. They change by themselves at midnight. 29 February counts as the 28th in years without it.
-- **On this day** without photos takes the days of **Near this day**, then the whole month, and says so on the screen. **Near this day** without photos takes the whole month. **On this month** is never widened.
+- **On this day**, **Near this day** and **On this month** mean today's day, days or month in any year, within **From** and **To**. They change by themselves at midnight. 29 February counts as the 28th in years without it.
+- **Days before and after** sets how many days are near: 1 to 7, 10 or 14, at first 3. It is below **To**, only shown with **Near this day**, and does not change **On this day**.
+- **On this day** without photos takes 3 days on either side, then the whole month, and says so on the screen. **Near this day** without photos takes the whole month. **On this month** is never widened.
 - A choice without any photos is refused, and the earlier one stays. When photos run out later, such as on a new day, a text on a black screen says so, until there are photos again.
 - The slideshow changes when the page is left. The choice is one setting for all folders.
 - Photos with only an uncertain date (see 3.3) are shown only when nothing is limited. The menu says how many are left out.
